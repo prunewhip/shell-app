@@ -48,7 +48,7 @@ final class Voice implements RecognitionListener {
     private float rate = 1;
     private String voice = "";
     private long lastLevel;
-    private final Runnable restEars = this::dropEars, restMouth = this::dropMouth;
+    private final Runnable restEars = this::dropEars, restMouth = this::dropMouth, release = this::release;
 
     Voice(HomePanel panel) {
         this.panel = panel;
@@ -131,6 +131,7 @@ final class Voice implements RecognitionListener {
         main.removeCallbacks(restEars);
         if (ears != null) ears.destroy();
         ears = null;
+        if (mouth == null) focus(false);
     }
 
     private static String best(Bundle b) {
@@ -267,24 +268,29 @@ final class Voice implements RecognitionListener {
         if (mouth != null) mouth.shutdown();
         mouth = null;
         mouthReady = false;
-        focus(false);
+        if (!listening) focus(false);
     }
 
     private static AudioAttributes attributes() {
         return new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     }
 
-    /** Music and podcasts wait while we talk, and go on after. */
+    /** Music and podcasts wait while we talk, and go on after: a moment later, as listening and speaking follow each other. */
     private void focus(boolean on) {
-        AudioManager m = (AudioManager) panel.a.getSystemService(Context.AUDIO_SERVICE);
-        if (on && focus == null) {
-            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes())
-                .setOnAudioFocusChangeListener(change -> { if (change < 0) main.post(() -> tell("lost", "")); }).build();
-            m.requestAudioFocus(focus);
-        } else if (!on && focus != null) {
-            m.abandonAudioFocusRequest(focus);
-            focus = null;
-        }
+        main.removeCallbacks(release);
+        if (!on) { main.postDelayed(release, 700); return; }
+        if (focus != null) return;
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes())
+            .setOnAudioFocusChangeListener(change -> main.post(() -> {
+                if (change == AudioManager.AUDIOFOCUS_LOSS) focus = null;
+                if (change < 0 && !listening) tell("lost", ""); // while we listen, it is Android's recogniser that takes it
+            })).build();
+        ((AudioManager) panel.a.getSystemService(Context.AUDIO_SERVICE)).requestAudioFocus(focus);
+    }
+
+    private void release() {
+        if (focus != null) ((AudioManager) panel.a.getSystemService(Context.AUDIO_SERVICE)).abandonAudioFocusRequest(focus);
+        focus = null;
     }
 
     /** In use, or used in the last minute. */
@@ -295,6 +301,8 @@ final class Voice implements RecognitionListener {
     void destroy() {
         dropEars();
         dropMouth();
+        main.removeCallbacks(release);
+        release();
         page = null;
     }
 }

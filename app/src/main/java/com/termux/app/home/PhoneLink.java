@@ -44,12 +44,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class PhoneLink {
 
     private static final String CHANNEL = "link", WIRELESS = "adb_wifi_enabled", PHANTOM = "settings_enable_monitor_phantom_procs";
+    private static final String PAIRING = "_adb-tls-pairing._tcp";
     private static final long UNUSED = 10 * 60_000;
     private static PhoneLink now;
 
     private final HomePanel panel;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private volatile int pairingPort;
     private boolean ours; // wireless debugging was switched on here
     private final Runnable check = this::endIfUnused;
 
@@ -159,7 +159,6 @@ final class PhoneLink {
 
     /** Opens the right settings screen, with the place for the code in a notification: that dialog closes when it is left. */
     void pair() {
-        pairingPort = 0;
         ask("1. Turn on Wireless debugging and open it.\n2. Tap “Pair device with pairing code”.\n3. Pull this down and type the code here.");
         try {
             panel.a.startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).putExtra(":settings:fragment_args_key", "toggle_adb_wireless"));
@@ -167,8 +166,7 @@ final class PhoneLink {
             panel.toast("Turn on Developer options first: Settings > About phone > Software information > tap Build number 7 times");
         }
         panel.pool.execute(() -> {
-            int p = announced("_adb-tls-pairing._tcp", 300);
-            if (p > 0) { pairingPort = p; ask("Type the 6 digits from the screen here."); }
+            if (announced(PAIRING, 300) > 0) ask("Type the 6 digits from the screen here.");
         });
     }
 
@@ -195,10 +193,8 @@ final class PhoneLink {
         String code = typed.replaceAll("\\D", "");
         if (code.length() != 6) { ask("The code has 6 digits. Type it again."); return; }
         show("Link Shell to this phone", "Linking…", null);
-        String last = "";
-        for (int p : pairingPort > 0 ? Collections.singletonList(pairingPort) : openPorts()) {
-            last = adb("pair 127.0.0.1:" + p + " " + code, 15)[1];
-            if (!last.contains("Successfully paired")) continue;
+        for (int p : ports(PAIRING, 5)) { // looked for now: every new code comes with a new port
+            if (!adb("pair 127.0.0.1:" + p + " " + code, 15)[1].contains("Successfully paired")) continue;
             Commands.output(panel.a, "touch ~/.android/linked", 5);
             String wrong = connect();
             show(wrong.isEmpty() ? "Shell is linked to this phone" : "Linked, but not connected yet", wrong.isEmpty() ? "You will not need the code again. Go back to Shell." : wrong, null);

@@ -114,10 +114,15 @@ final class Parts {
     // ---- web tools
 
     /** A command as a task of the service, so Android keeps it running when the screen is elsewhere. */
-    void task(String command) {
+    void task(String command) { task(command, 50); }
+
+    private void task(String command, int tries) {
         main.post(() -> {
             TermuxService service = panel.a.getTermuxService();
-            if (service == null) return;
+            if (service == null) { // the app is just starting
+                if (tries > 0) main.postDelayed(() -> task(command, tries - 1), 200);
+                return;
+            }
             panel.a.startService(new Intent(panel.a, TermuxService.class));
             service.createTermuxTask(Commands.BASH, new String[]{"-lc", command}, null, TermuxConstants.TERMUX_HOME_DIR_PATH);
         });

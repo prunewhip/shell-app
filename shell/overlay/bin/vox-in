@@ -1,0 +1,11 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# vox-in   copies the podcasts, lessons and documents of the separate Vox app into Shell (needs Phone control, once linked)
+# Nothing is taken away there, and what is here already stays as it is.
+from=/sdcard/Android/data/io.github.pruittcolon.scouter/files to=/sdcard/Android/data/home.shell/files
+. /data/data/home.shell/files/usr/etc/profile.d/shell-adb.sh
+adb-on || exit 1
+have=$(adb shell "cd $from 2>/dev/null && ls -d podcasts docs caselog.txt 2>/dev/null" | tr -d '\r' | tr '\n' ' ')
+[ -n "${have// /}" ] || { echo "There is nothing of Vox to copy."; exit 0; }
+mkdir -p $to; n=$(ls -A $to/podcasts 2>/dev/null | wc -l)
+adb exec-out "cd $from && tar cf - $have" | tar -xf - -C $to --skip-old-files || { echo "It broke off. Try again:  vox-in  (what is here already is not copied twice)"; exit 1; }
+echo "Copied: $(($(ls -A $to/podcasts 2>/dev/null | wc -l) - n)) new files in Podcasts. They are in Shell > Podcasts and Learn now."

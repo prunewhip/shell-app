@@ -1,6 +1,8 @@
 package com.termux.app.home;
 
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.PowerManager;
@@ -63,6 +65,7 @@ final class Bridge {
             .put("start", panel.startWith())
             .put("old", new JSONArray(panel.screens.old()))
             .put("text", panel.a.getResources().getConfiguration().fontScale)
+            .put("dark", (Resources.getSystem().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) // a web view says light in an app like this one
             .put("home", Commands.HOME.getPath())
             .put("rootfs", Commands.UBUNTU.getPath())
             .put("files", Environment.isExternalStorageManager() || panel.has(android.Manifest.permission.WRITE_EXTERNAL_STORAGE))

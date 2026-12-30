@@ -45,8 +45,10 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -99,7 +101,8 @@ public final class HomePanel {
     private final Set<TerminalSession> called = new HashSet<>();
     private final LinearLayout tabs;
     private String now = CLAUDE;
-    private boolean front, dead, told;
+    private String drawn; // how the tabs look
+    private boolean front, dead, told, reported;
     private long rendererGoneAt;
     private View fullScreen;
     private WebChromeClient.CustomViewCallback fullScreenDone;
@@ -325,13 +328,17 @@ public final class HomePanel {
 
     /** Android ended the process that draws the pages. */
     void rendererGone() {
-        handler.post(() -> {
+        if (reported) return; // one process draws them all, and each of them reports its end
+        reported = true;
+        handler.postDelayed(() -> {
+            reported = false;
             if (dead) return;
-            boolean again = SystemClock.elapsedRealtime() - rendererGoneAt > 20_000;
+            boolean again = rendererGoneAt == 0 || SystemClock.elapsedRealtime() - rendererGoneAt > 20_000;
             rendererGoneAt = SystemClock.elapsedRealtime();
             dropPages(true);
-            if (front && again && layer.getVisibility() == View.VISIBLE) show(now);
-        });
+            if (!front || layer.getVisibility() != View.VISIBLE) return;
+            if (again) show(now); else toast("Android stopped this screen twice, probably for memory. Leave Shell and come back to try again.");
+        }, 100);
     }
 
     void reload() {
@@ -352,13 +359,15 @@ public final class HomePanel {
     String tryPages(Iterable<String> names) {
         for (String name : names) {
             CompletableFuture<String> how = new CompletableFuture<>();
-            main(() -> new OwnPage(this, name).test(how::complete));
+            OwnPage page = new OwnPage(this, name);
+            main(() -> page.test(how::complete));
             String wrong;
             try {
                 wrong = how.get(15, TimeUnit.SECONDS);
             } catch (InterruptedException | ExecutionException | TimeoutException e) {
                 wrong = "It did not load.";
             }
+            main(page::drop);
             if (!wrong.isEmpty()) return name + ": " + wrong;
         }
         return null;
@@ -396,15 +405,26 @@ public final class HomePanel {
     // ---- the tab strip over the terminal
 
     public void refresh() {
-        tabs.removeAllViews();
-        tabs.addView(tab("⌂", false, false, v -> show(HOME), null));
-        tabs.addView(tab("✳", false, false, v -> show(CLAUDE), null));
         TermuxService service = a.getTermuxService();
         TerminalSession current = a.getCurrentSession();
         if (layer.getVisibility() != View.VISIBLE) called.remove(current);
-        View at = null;
+        // A program at work changes its title all the time: tabs that were made again for it would swallow the person's tap.
+        List<TerminalSession> all = new ArrayList<>();
+        StringBuilder looks = new StringBuilder();
         for (int i = 0; service != null && i < service.getTermuxSessionsSize(); i++) {
             TerminalSession s = service.getTermuxSession(i).getTerminalSession();
+            all.add(s);
+            looks.append(System.identityHashCode(s)).append(s == current).append(called.contains(s)).append(s.isRunning()).append(name(s, i)).append('\n');
+        }
+        called.retainAll(all);
+        if (looks.toString().equals(drawn)) return;
+        drawn = looks.toString();
+        tabs.removeAllViews();
+        tabs.addView(tab("⌂", false, false, v -> show(HOME), null));
+        tabs.addView(tab("✳", false, false, v -> show(CLAUDE), null));
+        View at = null;
+        for (int i = 0; i < all.size(); i++) {
+            TerminalSession s = all.get(i);
             View t = tab(name(s, i), s == current, called.contains(s), v -> a.getTermuxTerminalSessionClient().setCurrentSession(s),
                 v -> { a.getTermuxTerminalSessionClient().renameSession(s); return true; });
             if (s == current) at = t;
@@ -422,7 +442,8 @@ public final class HomePanel {
 
     static String name(TerminalSession s, int i) {
         if (!TextUtils.isEmpty(s.mSessionName)) return s.mSessionName;
-        return TextUtils.isEmpty(s.getTitle()) ? "Terminal " + (i + 1) : s.getTitle();
+        String title = s.getTitle() == null ? "" : s.getTitle().replaceFirst("^[\\s\\p{So}*·•]+", ""); // Claude turns a little star in front of it
+        return title.isEmpty() ? "Terminal " + (i + 1) : title;
     }
 
     private View tab(String text, boolean on, boolean calls, View.OnClickListener tap, View.OnLongClickListener hold) {

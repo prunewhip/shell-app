@@ -250,12 +250,13 @@ page.voice = (what, d) => {
 }
 
 // ---- a conversation by voice: it listens, answers aloud while it is still writing, and listens again
+let away = false // this page is not on the screen: what Claude says is still read aloud, but nothing listens
 const talk = {
   on: false, state: '', quiet: 0, asked: null,
   paint(s, small, words) { this.state = s; $('#talk').className = 'on ' + s; if (small != null) $('#talk small').textContent = small; if (words != null) $('#talk p').textContent = words; if (s != 'listen') $('#orb').style.setProperty('--l', 0); this.key.innerHTML = svg(s == 'rest' ? 'play' : 'pause'); this.key.ariaLabel = s == 'rest' ? 'Go on' : 'Pause' },
   open() { aloud.stop(); ears.off(); this.on = true; this.quiet = 0; this.asked = null; speaker.stop(); speaker.end = () => this.next(); A.awake(true); A.look('#171716', false); box.blur(); this.listen() },
   close() { this.on = false; $('#talk').className = ''; A.deaf(); speaker.stop(); A.hush(); A.awake(false); paintBars(); bottom() },
-  listen() { if (!this.on) return; this.paint('listen', 'Listening', this.asked ? null : ''); A.listen(voice().online) },
+  listen() { if (!this.on) return; if (away) return this.rest(); this.paint('listen', 'Listening', this.asked ? null : ''); A.listen(voice().online) },
   rest(why) { this.paint('rest', why || 'Tap play to go on') },
   pause() { A.deaf(); if (speaker.q.length) speaker.pause(); this.rest('Paused') }, go() { this.quiet = 0; if (speaker.q.length) { speaker.play(); this.paint('speak', 'Tap the light to interrupt') } else this.next() },
   say(t) { if (speaker.add(t)) { if (this.state != 'rest') this.paint('speak', 'Tap the light to interrupt', t.length < 400 ? spoken(t) : speaker.q.at(-1).t) } },
@@ -342,7 +343,7 @@ $('#title').onclick = () => C.id ? chatMenu(chats.find(c => c.id == C.id) || { .
 let x0, y0, slide; log.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; slide = !e.target.closest('pre,.tab,.chips') && x0 > 28 }, { passive: true }); log.addEventListener('touchend', e => { const t = e.changedTouches[0]; if (slide && t.clientX - x0 > 80 && Math.abs(t.clientY - y0) < 50 && !getSelection().toString()) side(true) }, { passive: true })
 window.goBack = () => { const b = document.body.classList; if (b.contains('up')) { shut(); return true } if (talk.on) { talk.close(); return true } if ($('#read').classList.contains('on')) { $('#read').classList.remove('on'); return true } if (b.contains('side')) { side(false); return true } if (C.id && !busy) { newChat(); return true } return false }
 function takeIn(m) { let o; try { o = JSON.parse(m) } catch { o = { put: m } } if (o.ask) { newChat(); send(o.ask) } else if (o.chat) { if (o.chat != C.id) openChat({ id: o.chat, title: o.title }) } else if (o.put) { box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + o.put + '\n'; grow(); box.focus() } else if (o.voice) talk.open(); else if (o.code) { invited = o.code; connect() } }
-page.on = { shown() { const m = A.take(); if (m) takeIn(m) }, behind() { if (talk.on && talk.state == 'listen') { A.deaf(); talk.rest() } }, ready() { if ($('#hi')) connect() } }
+page.on = { shown() { away = false; const m = A.take(); if (m) takeIn(m) }, hidden() { page.on.behind() }, behind() { away = true; if (talk.on && talk.state == 'listen') { A.deaf(); talk.rest() } }, ready() { if ($('#hi')) connect() } }
 nav('claude.html'); paintMode(); paintGo()
 { const m = A.take(), o = kept('open'), last = o && Date.now() - o.at < 30 * 60e3; if (last && !/"(ask|chat)"/.test(m)) openChat(o); else { fill(hello()); if (!chats.length) connect() } box.value = kept('draft', ''); grow(); if (m) takeIn(m) }
 </script></body></html>
