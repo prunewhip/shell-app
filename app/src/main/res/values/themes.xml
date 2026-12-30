@@ -50,4 +50,10 @@
         <item name="extraKeysButtonActiveBackgroundColor">@color/grey_500</item>
     </style>
 
+    <!-- What Android shows while the app starts, for someone who has the light look (HomePanel.look). -->
+    <style name="Theme.Shell.LightStart" parent="Theme.TermuxActivity.DayNight.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#FAF9F5</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
 </resources>

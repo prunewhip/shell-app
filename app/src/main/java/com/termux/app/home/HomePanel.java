@@ -269,7 +269,10 @@ public final class HomePanel {
 
     /** The colour of the page on the screen. */
     void look(int color, boolean light) {
-        if (color != paper) a.getPreferences(Context.MODE_PRIVATE).edit().putInt("paper", paper = color).apply();
+        if (color != paper) { // the next start begins with it
+            a.getPreferences(Context.MODE_PRIVATE).edit().putInt("paper", paper = color).apply();
+            a.getSplashScreen().setSplashScreenTheme(light ? R.style.Theme_Shell_LightStart : 0);
+        }
         bars(color, light);
     }
 
