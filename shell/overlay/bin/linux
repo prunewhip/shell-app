@@ -20,4 +20,6 @@ fi
 am start --user 0 -n home.shell/com.termux.x11.MainActivity >/dev/null 2>&1
 S=$P/var/lib/proot-distro/containers/ubuntu/rootfs/root/linux-phone/shell/session
 [ -x "$S" ] || { echo "The screen is on (DISPLAY=:$D). The phone interface comes with your Ubuntu."; exit 0; }
-pgrep -f 'shell/[p]hone-shell$' >/dev/null || exec ubuntu --shared-tmp --work-dir=/root -- env DISPLAY=:$D /root/linux-phone/shell/session >>"$LOG" 2>&1
+# by itself: the app gives a command ten minutes, and this one runs for as long as the screen is used
+pgrep -f 'shell/[p]hone-shell$' >/dev/null && exit
+setsid nohup ubuntu --shared-tmp --work-dir=/root -- env DISPLAY=:$D /root/linux-phone/shell/session >>"$LOG" 2>&1 </dev/null &

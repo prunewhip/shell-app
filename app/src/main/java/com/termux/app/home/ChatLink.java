@@ -320,9 +320,14 @@ final class ChatLink {
         }
     }
 
-    /** Whether the other side is (still) there. */
+    /** The line to it ended. What listens on its port from now on may be another program: it proves itself before it gets the key. */
+    void ended() {
+        proven = false;
+    }
+
+    /** Whether the other side is there (again). */
     boolean stands() {
-        return proven && Commands.open(PORT);
+        synchronized (linking) { return proven = Commands.open(PORT) && key() != null && prove(); }
     }
 
     /** What the app is asked to do (Tools), one order a line. */

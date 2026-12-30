@@ -8,6 +8,7 @@ if [ ! -d "$R/rootfs/usr" ] || [ -e "$R/.moving" ]; then
 	exit 1
 fi
 o=(--bind /data/data/home.shell:/data/data/com.termux)
+[ -z "$STAYS" ] || o+=(--no-kill-on-exit) # a tool from Home: what it leaves running goes on, and this waits for it
 case "$1" in --*) while [ $# -gt 0 ] && [ "$1" != -- ]; do o+=("$1"); shift; done; shift ;; esac
 [ $# = 0 ] && exec proot-distro login ubuntu "${o[@]}"
 exec proot-distro login ubuntu "${o[@]}" -- "$@"

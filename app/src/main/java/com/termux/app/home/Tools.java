@@ -104,9 +104,10 @@ final class Tools {
                     JSONObject o = new JSONObject(l);
                     panel.pool.execute(() -> carryOut(o));
                 }
+                panel.chat.ended();
                 Thread.sleep(1000);
             } catch (IOException | JSONException | RuntimeException e) {
-                // it ended
+                panel.chat.ended();
             } catch (InterruptedException e) {
                 return;
             }
@@ -288,7 +289,7 @@ final class Tools {
         Uri u = Uri.parse(url);
         if (!WebPanel.isWeb(u)) throw new No("Not a web address: " + url);
         toFront();
-        panel.main(() -> panel.web.show(String.valueOf(u.getHost()), url));
+        panel.main(() -> { panel.parts.left(); panel.web.show(String.valueOf(u.getHost()), url); });
         return "It is on the screen.";
     }
 

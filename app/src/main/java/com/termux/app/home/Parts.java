@@ -11,6 +11,7 @@ import android.system.OsConstants;
 import android.text.TextUtils;
 
 import com.termux.app.TermuxService;
+import com.termux.shared.shell.command.runner.app.AppShell;
 import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
 import com.termux.terminal.TerminalSession;
@@ -45,10 +46,17 @@ final class Parts {
     }
 
     private static final class Tool {
-        String name, start, stop;
-        int port;
+        String name, stop;
         boolean keep;
+        volatile boolean starting = true;
+        volatile AppShell task;
         Runnable end;
+
+        /** The process it began with, or -1; all that it started hangs on that one. */
+        int pid() {
+            AppShell t = task;
+            return t == null || !t.getExecutionCommand().isExecuting() ? -1 : t.getExecutionCommand().mPid;
+        }
     }
 
     private final HomePanel panel;
@@ -90,7 +98,7 @@ final class Parts {
         switch (t.optString("kind")) {
             case "screen": panel.main(() -> screen(what)); break;
             case "page": panel.main(() -> panel.send(what, "")); break;
-            case "web": panel.main(() -> panel.web.show(name, what)); break;
+            case "web": panel.main(() -> { left(); panel.web.show(name, what); }); break;
             case "tool": panel.pool.execute(() -> tool(t)); break;
             case "linux": panel.main(() -> screen("com.termux.x11.MainActivity")); quietly(name, what); break;
             case "quiet": quietly(name, what); break;
@@ -114,17 +122,19 @@ final class Parts {
     // ---- web tools
 
     /** A command as a task of the service, so Android keeps it running when the screen is elsewhere. */
-    void task(String command) { task(command, 50); }
+    void task(String command) { task(command, null, 50); }
 
-    private void task(String command, int tries) {
+    private void task(String command, Tool of, int tries) {
         main.post(() -> {
             TermuxService service = panel.a.getTermuxService();
             if (service == null) { // the app is just starting
-                if (tries > 0) main.postDelayed(() -> task(command, tries - 1), 200);
+                if (tries > 0) main.postDelayed(() -> task(command, of, tries - 1), 200);
                 return;
             }
             panel.a.startService(new Intent(panel.a, TermuxService.class));
-            service.createTermuxTask(Commands.BASH, new String[]{"-lc", command}, null, TermuxConstants.TERMUX_HOME_DIR_PATH);
+            // what it says goes nowhere: the service would keep all of it in memory for as long as it runs
+            AppShell t = service.createTermuxTask(Commands.BASH, new String[]{"-lc", "exec >/dev/null 2>&1; " + (of == null ? "" : "export STAYS=1; ") + command}, null, TermuxConstants.TERMUX_HOME_DIR_PATH);
+            if (of != null) of.task = t;
         });
     }
 
@@ -143,22 +153,33 @@ final class Parts {
         }
         if (port > 0 && !Commands.open(port)) {
             if (start.isEmpty()) { panel.toast(name + " is not running"); return; }
-            panel.toast("Starting " + name + "…");
-            task(start);
+            boolean first;
+            synchronized (started) {
+                t = started.get(name);
+                first = t == null || !t.starting; // a second tap waits for the same start
+                if (first) {
+                    t = new Tool();
+                    t.name = name;
+                    t.stop = o.optString("stop");
+                    t.keep = on(o, "keep");
+                    started.put(name, t);
+                }
+            }
+            if (first) {
+                panel.toast("Starting " + name + "…");
+                task(start, t, 50);
+            }
             try {
                 for (int i = 0; i < 120 && !Commands.open(port); i++) Thread.sleep(500);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return;
             }
-            if (!Commands.open(port)) { panel.toast(name + " did not start"); return; }
-            t = new Tool();
-            t.name = name;
-            t.start = start;
-            t.stop = o.optString("stop");
-            t.port = port;
-            t.keep = on(o, "keep");
-            synchronized (started) { started.put(name, t); }
+            t.starting = false;
+            if (!Commands.open(port)) {
+                if (first) { panel.toast(name + " did not start"); stop(t); }
+                return;
+            }
         }
         String url = o.optString("what");
         if (url.startsWith("!")) {
@@ -168,7 +189,11 @@ final class Parts {
         }
         final String to = url;
         final Tool now = t;
-        main.post(() -> { shown = now; panel.web.show(name, to); });
+        main.post(() -> {
+            if (shown != now) left(); // the one before it
+            shown = now;
+            panel.web.show(name, to);
+        });
     }
 
     /** The web panel is not looked at any more. */
@@ -191,7 +216,7 @@ final class Parts {
     private void stop(Tool t) {
         synchronized (started) { started.remove(t.name); }
         if (!TextUtils.isEmpty(t.stop)) Commands.output(panel.a, t.stop, 60);
-        else for (Proc p : processes().values()) if (p.command.contains(t.start) && p.parent == android.os.Process.myPid()) end(p.pid);
+        else end(t.pid());
     }
 
     // ---- what runs now
@@ -256,7 +281,7 @@ final class Parts {
             else if (p.command.contains("share/shell/chat.py serve") && p.parent == me) roots.put(p.pid, new String[]{"Claude", "pid " + p.pid});
             else if (p.parent == me || p.parent <= 1) {
                 String name = "In the background";
-                for (Tool t : tools) if (p.command.contains(t.start)) name = t.name;
+                for (Tool t : tools) if (p.pid == t.pid()) name = t.name;
                 roots.put(p.pid, new String[]{name, "pid " + p.pid});
             }
         }

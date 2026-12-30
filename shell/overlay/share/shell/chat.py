@@ -37,7 +37,7 @@ import uuid
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 HOME = os.path.expanduser("~")
 PORT = int(os.environ.get("SHELL_CHAT_PORT", 8840))
@@ -450,7 +450,7 @@ TOOLS = [
     _tool("terminal", "Runs a command in a terminal tab the person sees: for what is long, interactive or needs their login. For the rest use Bash.",
           "name command", name=_text("of the tab"), command=_text()),
     _tool("phone_look", "A picture of what is on the phone's screen now, and the texts and buttons on it with their places. Works in every app, once "
-          "Phone control is linked (Home, More)."),
+          "Phone control is linked (Home, Settings)."),
     _tool("phone_touch", "Uses the phone's screen like a finger, in any app: look first, then tap, swipe, type or press a key, and look again. Never "
           "buy, send, delete or sign in with it unless the person asked for exactly that.", "do",
           do=_one("tap", "hold", "swipe", "type", "key"), x={"type": "integer"}, y={"type": "integer"}, x2={"type": "integer"}, y2={"type": "integer"},
@@ -568,27 +568,40 @@ def start_server(*more):
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def proof(k, n):
+    return hmac.new(k.encode(), f"shell-chat {n}".encode(), hashlib.sha256).hexdigest()
+
+
 def tools_stdio():
     """The same tools for a Claude in a terminal: each message goes on to the server, which is started when it is off."""
-    k = key()
+    k, there = key(), build_opener(ProxyHandler({}))  # never through a proxy: it is on this phone
+
+    def proven():
+        """The key goes only to who has it: with the server off, any app could listen on its port."""
+        n = secrets.token_hex(16)
+        with there.open(f"http://127.0.0.1:{PORT}/hello?n={n}", timeout=10) as r:
+            return hmac.compare_digest(str((parsed(r.read(2000)) or {}).get("proof")).encode(), proof(k, n).encode())
     for raw in sys.stdin:
         d = parsed(raw.encode())
         if not d:
             continue
         for again in range(2):
             try:
-                with urlopen(Request(f"http://127.0.0.1:{PORT}/mcp", raw.encode(), {"X-Key": k, "Content-Type": "application/json"}), timeout=90) as r:
+                if not proven():
+                    raise PermissionError("Another program uses the place of Shell's tools on this phone.")
+                with there.open(Request(f"http://127.0.0.1:{PORT}/mcp", raw.encode(), {"X-Key": k, "Content-Type": "application/json"}), timeout=90) as r:
                     out = r.read().decode()
                 break
             except OSError as e:
                 out = json.dumps({"jsonrpc": "2.0", "id": d.get("id"), "error": {"code": -32000, "message": str(e)}}) if d.get("id") is not None else ""
-                if not again and getattr(e, "code", None) is None:
-                    start_server()
-                    for _ in range(40):
-                        time.sleep(.25)
-                        with socket.socket() as t:
-                            if not t.connect_ex(("127.0.0.1", PORT)):
-                                break
+                if again or not isinstance(getattr(e, "reason", None), ConnectionRefusedError):
+                    break  # it may have arrived: nothing is ordered twice
+                start_server()
+                for _ in range(40):
+                    time.sleep(.25)
+                    with socket.socket() as t:
+                        if not t.connect_ex(("127.0.0.1", PORT)):
+                            break
         if out.strip():
             print(out.strip(), flush=True)
 
@@ -950,7 +963,7 @@ class Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/hello" and self.local() and re.fullmatch(r"[0-9a-f]{32}", q.get("n", "")):
             # The app asks first, so it never gives its key to something else that sits on this port.
-            return self.reply(200, {"proof": hmac.new(KEY.encode(), f"shell-chat {q['n']}".encode(), hashlib.sha256).hexdigest()})
+            return self.reply(200, {"proof": proof(KEY, q["n"])})
         if not self.allowed():
             return
         num = lambda k: int(q[k]) if q.get(k, "").isdigit() else None  # noqa: E731
@@ -1014,7 +1027,11 @@ class Handler(BaseHTTPRequestHandler):
         self.stream(events)
 
     def do_POST(self):
-        size = int(self.headers.get("Content-Length") or 0)
+        size = self.headers.get("Content-Length") or "0"
+        if not re.fullmatch(r"\d{1,12}", size, re.A):  # below 0 would be: read on for ever
+            self.close_connection = True
+            return self.reply(400, {"error": "how much?"})
+        size = int(size)
         if self.path == "/pair" and self.local() and size < 200:
             good = Pairing.use((parsed(self.rfile.read(size)) or {}).get("code", ""))
             return self.reply(200, {"key": KEY}) if good else self.reply(403, {"error": "That code is not right, or it is too old."})

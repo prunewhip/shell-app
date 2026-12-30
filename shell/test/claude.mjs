@@ -1,8 +1,8 @@
 // The Claude page with the real chat.py and the real Claude Code (small model)
-import {chromium,open,audit,OUT,SHARE} from './mock.mjs'; import {spawn,spawnSync} from 'child_process'; import fs from 'fs'; import os from 'os'
+import {chromium,open,audit,OUT,SHARE,until} from './mock.mjs'; import {spawn,spawnSync} from 'child_process'; import fs from 'fs'; import os from 'os'
 const S=OUT, D=fs.mkdtempSync(S+'e2e'), PORT='8851', C=SHARE+'chat.py'; fs.mkdirSync(D+'/work')
 const srv=spawn('python3',['-I',C,'serve'],{env:{...process.env,SHELL_CHAT_CONF:D+'/conf',SHELL_CHAT_PORT:PORT},stdio:['ignore','ignore',fs.openSync(D+'/err','w')]}); const T0=Date.now(); let bad=0
-const ok=(n,v,x='')=>{ if(!v)bad++; console.log(((Date.now()-T0)/1000).toFixed(1).padStart(5),v?'ok  ':'FAIL',n,v?'':String(typeof x=='string'?x:JSON.stringify(x)).slice(0,700)) }, nap=ms=>new Promise(r=>setTimeout(r,ms)), until=async(p,f,x=0,o={})=>{ const end=Date.now()+(o.timeout||60000); for(;;){ const v=await p.evaluate(f,x).catch(e=>{ if(/navigat|destroyed/.test(e.message))return 0; throw e }); if(v)return v; if(Date.now()>end)throw Error('waited too long for '+String(f).slice(0,120)); await nap(90) } }
+const ok=(n,v,x='')=>{ if(!v)bad++; console.log(((Date.now()-T0)/1000).toFixed(1).padStart(5),v?'ok  ':'FAIL',n,v?'':String(typeof x=='string'?x:JSON.stringify(x)).slice(0,700)) }, nap=ms=>new Promise(r=>setTimeout(r,ms))
 for(let i=0;i<80&&!fs.existsSync(D+'/conf/tools.json');i++)await nap(100); await nap(300)
 const server={url:'http://127.0.0.1:'+PORT,key:fs.readFileSync(D+'/conf/key','utf8').trim()}
 ;(async()=>{ const r=await fetch(server.url+'/orders',{headers:{'X-Key':server.key}}); let rest=''; const d=new TextDecoder; for await(const c of r.body){ rest+=d.decode(c,{stream:true}); for(let i;(i=rest.indexOf('\n'))>=0;rest=rest.slice(i+1)){ const l=rest.slice(0,i); if(l.trim()){ const o=JSON.parse(l); await fetch(server.url+'/did',{method:'POST',headers:{'X-Key':server.key},body:JSON.stringify({id:o.id,ok:true,text:'It is being made now.'})}) } } } })().catch(()=>{})

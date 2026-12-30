@@ -8,8 +8,9 @@ export LC_ALL=C
 OLD=com.termux NEW=home.shell
 # Java class names keep the old name, since the app's code still lives in com.termux.*
 SWAP='s/com\.termux/home.shell/g;s/home\.shell\.app\.\([A-Z]\)/com.termux.app.\1/g;s/home\.shell\.\(termuxam\|x11\|shared\|terminal\|view\)/com.termux.\1/g'
+trap '[ -z "$t" ] || rm -rf "$t"' EXIT # also when it breaks off, as on a full phone
 one() {
-	local deb=$1 t l to f
+	local deb=$1 l to f
 	[ "$(dpkg-deb --fsys-tarfile "$deb" | tar -t | grep -c "^\./data/data/$OLD/")" -gt 0 ] || return 0
 	t=$(mktemp -d "${TMPDIR:-/data/data/home.shell/files/usr/tmp}/rename.XXXXXX")
 	dpkg-deb -R "$deb" "$t/p"
@@ -27,7 +28,7 @@ one() {
 	for f in preinst postinst prerm postrm config; do [ ! -f "$t/p/DEBIAN/$f" ] || chmod 755 "$t/p/DEBIAN/$f"; done
 	dpkg-deb -Znone -b "$t/p" "$t/new.deb" > /dev/null
 	cat "$t/new.deb" > "$deb"
-	rm -rf "$t"
+	rm -rf "$t"; t=
 }
 if [ $# -gt 0 ]; then for f; do one "$f"; done
 else while IFS= read -r f; do [ -f "$f" ] && one "$f"; done; fi

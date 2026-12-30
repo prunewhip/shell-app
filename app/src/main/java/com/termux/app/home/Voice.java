@@ -93,7 +93,7 @@ final class Voice implements RecognitionListener {
     }
 
     void allowed(boolean yes) {
-        if (yes && page != null) listen(page, online); else tell("failed", "Shell may not use the microphone. More > Microphone turns it on.");
+        if (yes && page != null) listen(page, online); else tell("failed", "Shell may not use the microphone. Home > Settings > Microphone turns it on.");
     }
 
     /** Ends what is being said; what was heard still comes as "final". */
@@ -206,6 +206,7 @@ final class Voice implements RecognitionListener {
     private void ended(String id) {
         tell("spoken", id);
         main.post(() -> {
+            if (!id.matches("s\\d+")) focus(false); // no sentence of a longer text: nothing comes after it, and the music goes on
             main.removeCallbacks(restMouth);
             main.postDelayed(restMouth, REST);
         });

@@ -245,7 +245,7 @@ const speaker = {
 const aloud = {
   btn: null,
   toggle(text, btn) { if (this.btn == btn) { speaker.paused ? speaker.play() : speaker.pause(); now.draw(); return } this.stop(); ears.off(); speaker.end = () => this.stop(); if (!speaker.add(text)) return; this.btn = btn; btn.classList.add('on'); now.draw() },
-  stop() { if (!this.btn) return; this.btn.classList.remove('on'); this.btn = null; speaker.stop(); now.draw() }
+  stop() { if (!this.btn) return; this.btn.classList.remove('on'); this.btn = null; speaker.stop(); A.hush(); now.draw() }
 }
 page.local = () => aloud.btn ? [{ id: 'aloud', kind: 'aloud', title: 'Reading aloud', sub: speaker.q[0]?.t || '', on: !speaker.paused, do: w => { w == 'stop' ? aloud.stop() : w == 'play' ? speaker.play() : speaker.pause(); now.draw() } }] : []
 page.voice = (what, d) => {

@@ -21,6 +21,8 @@ export async function open(browser,name,o={}){
   },{o:{...o,chat:undefined,files:undefined},ui:UI,tiles:fs.readFileSync(UI+'tiles.json','utf8')})
   await page.goto('file://'+UI+name); await page.waitForTimeout(350); return page }
 // Things that can be tapped but are too small, things that stick out sideways, small letters
+// waits until f says yes in the page (Playwright's own way is blocked by the pages' rules)
+export const until=async(p,f,x=0,o={})=>{ const end=Date.now()+(o.timeout||60000); for(;;){ const v=await p.evaluate(f,x).catch(e=>{ if(/navigat|destroyed/.test(e.message))return 0; throw e }); if(v)return v; if(Date.now()>end)throw Error('waited too long for '+String(f).slice(0,120)); await new Promise(r=>setTimeout(r,90)) } }
 export const audit=page=>page.evaluate(()=>{const out=[],seen=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!='hidden'&&s.display!='none'&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth};
   for(const b of document.querySelectorAll('button,input:not([type=file]):not([hidden]),textarea,select'))if(seen(b)){const r=(b.closest('.field,label,.ask')&&b.matches('input,select')?b.closest('.field,label,.ask'):b).getBoundingClientRect();if(r.height<43.5||r.width<43.5)out.push(`small ${Math.round(r.width)}x${Math.round(r.height)} ${b.ariaLabel||b.textContent.slice(0,24)||b.id||b.placeholder}`)}
   for(const e of document.querySelectorAll('body *'))if(seen(e)&&!e.closest('.chips,.tab,pre,svg,#side,#sheet:not(.up *)')){const r=e.getBoundingClientRect();if(r.right>innerWidth+1.5&&getComputedStyle(e.parentElement).overflowX!='auto')out.push('sticks out '+e.tagName+'.'+e.className+' '+Math.round(r.right))}

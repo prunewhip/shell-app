@@ -11,6 +11,6 @@ group() { # these at the same time; what went wrong is shown
 		else bad=1; echo "FAIL  $f"; grep -vE '^( *[0-9.]+ )?ok  ' "$SHELL_TEST/$f.log"; fi
 	done
 }
-group screens.py home.mjs files.mjs link.mjs wake.mjs test-move.py test-move-keys.py
+group test-key.py screens.py home.mjs files.mjs link.mjs wake.mjs test-move.py test-move-keys.py
 [ "$1" = claude ] && { group claude.mjs no-commands.py; group server.py server-bg.py server-tools.py; }
 exit $bad
