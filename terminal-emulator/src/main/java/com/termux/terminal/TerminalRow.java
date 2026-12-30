@@ -51,6 +51,8 @@ public final class TerminalRow {
     boolean mHasNonOneWidthOrSurrogateChars;
     /** If this row has a {@link TerminalBitmap}. Used for performance only. */
     public boolean mHasTerminalBitmap;
+    /** The address each cell links to (OSC 8), or null for a row without links. */
+    private String[] mLinks;
 
     /** Construct a blank row (containing only whitespace, ' ') with a specified style. */
     public TerminalRow(int columns, long style) {
@@ -60,9 +62,22 @@ public final class TerminalRow {
         clear(style);
     }
 
+    /** Links the cells of a character that was just set. */
+    void setLink(int column, int width, String link) {
+        if (link == null) return;
+        if (mLinks == null) mLinks = new String[mColumns];
+        for (int i = column; i < Math.min(mColumns, column + Math.max(1, width)); i++) mLinks[i] = link;
+    }
+
+    String getLink(int column) {
+        return mLinks == null || column < 0 || column >= mColumns ? null : mLinks[column];
+    }
+
     /** NOTE: The sourceX2 is exclusive. */
     public void copyInterval(TerminalRow line, int sourceX1, int sourceX2, int destinationX) {
         mHasNonOneWidthOrSurrogateChars |= line.mHasNonOneWidthOrSurrogateChars;
+        final String[] links = line.mLinks == null ? null : Arrays.copyOfRange(line.mLinks, sourceX1, sourceX2);
+        final int linksTo = destinationX;
         final int x1 = line.findStartOfColumn(sourceX1);
         final int x2 = line.findStartOfColumn(sourceX2);
         boolean startingFromSecondHalfOfWideChar = (sourceX1 > 0 && line.wideDisplayCharacterStartingAt(sourceX1 - 1));
@@ -84,6 +99,7 @@ public final class TerminalRow {
             }
             setChar(destinationX, codePoint, line.getStyle(sourceX1));
         }
+        for (int i = 0; links != null && i < links.length && linksTo + i < mColumns; i++) setLink(linksTo + i, 1, links[i]);
     }
 
     public int getSpaceUsed() {
@@ -149,6 +165,7 @@ public final class TerminalRow {
         mSpaceUsed = mColumns;
         mHasNonOneWidthOrSurrogateChars = false;
         mHasTerminalBitmap = false;
+        mLinks = null;
         mLineWrap = false;
     }
 
@@ -158,6 +175,7 @@ public final class TerminalRow {
             throw new IllegalArgumentException("TerminalRow.setChar(): columnToSet=" + columnToSet + ", codePoint=" + codePoint + ", style=" + style);
 
         mStyle[columnToSet] = style;
+        if (mLinks != null) mLinks[columnToSet] = null;
 
         if (!mHasTerminalBitmap && TextStyle.isTerminalBitmap(style)) {
             mHasTerminalBitmap = true;

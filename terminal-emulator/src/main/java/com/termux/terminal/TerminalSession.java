@@ -33,6 +33,7 @@ public final class TerminalSession extends TerminalOutput {
 
     private static final int MSG_NEW_INPUT = 1;
     private static final int MSG_PROCESS_EXITED = 4;
+    private static final int MSG_FRAME = 77;
 
     public final String mHandle = UUID.randomUUID().toString();
 
@@ -357,6 +358,11 @@ public final class TerminalSession extends TerminalOutput {
             int bytesRead = mProcessToTerminalIOQueue.read(mReceiveBuffer, false);
             if (bytesRead > 0) {
                 mEmulator.append(mReceiveBuffer, bytesRead);
+                // A frame that is not complete yet is not drawn: no flicker, and less work.
+                removeMessages(MSG_FRAME);
+                if (mEmulator.isDrawingFrame()) sendEmptyMessageDelayed(MSG_FRAME, 160);
+                else notifyScreenUpdate();
+            } else if (msg.what == MSG_FRAME) {
                 notifyScreenUpdate();
             }
 

@@ -23,4 +23,7 @@ head = re.search(r"<application\b[^>]*>", s); theme = re.search(r'android:theme=
 s = s.replace(head[0], "<application>")
 def themed(m): return m[0] if "android:theme" in m[0] else m[0].replace("<activity", f'<activity android:theme="{theme}"', 1)
 s, n = re.subn(r"<activity\b[^>]*>", themed, s)
-p.write_text(s); print(f"Vox: {n} screens")
+# A process of its own: closing Vox gives its memory back, and nothing of it starts by itself until it is opened once.
+s, m = re.subn(r"<(activity|service|receiver|provider)\b", r'<\1 android:process=":vox"', s)
+a = 'android:name=".BluetoothSwitch"'; assert s.count(a) == 1; s = s.replace(a, a + ' android:enabled="false"')
+p.write_text(s); print(f"Vox: {n} screens, {m} parts")

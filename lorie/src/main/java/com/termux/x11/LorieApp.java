@@ -53,6 +53,7 @@ public class LorieApp extends Application {
     @SuppressLint("ObsoleteSdkInt")
     public void onCreate() {
         super.onCreate();
+        if (!getProcessName().endsWith(":x11")) return; // the rest of the app has no use for it
 
         // A platform-supplied Context can identify as the host app's package in sharedUid builds.
         Context prefsCtx = this;

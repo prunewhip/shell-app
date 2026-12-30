@@ -175,6 +175,10 @@ public final class TerminalEmulator {
     /** The number of parameter arguments including colon separated sub-parameters. */
     private static final int MAX_ESCAPE_PARAMETERS = 32;
 
+    /** The address of the link being written (OSC 8). */
+    private String mLink;
+    private long mFrameUntil;
+
     /** DECSET 1 - application cursor keys. */
     private static final int DECSET_BIT_APPLICATION_CURSOR_KEYS = 1;
     private static final int DECSET_BIT_REVERSE_VIDEO = 1 << 1;
@@ -227,7 +231,7 @@ public final class TerminalEmulator {
     /** The number of terminal transcript rows that can be scrolled back to. */
     public static final int TERMINAL_TRANSCRIPT_ROWS_MIN = 100;
     public static final int TERMINAL_TRANSCRIPT_ROWS_MAX = 50000;
-    public static final int DEFAULT_TERMINAL_TRANSCRIPT_ROWS = 2000;
+    public static final int DEFAULT_TERMINAL_TRANSCRIPT_ROWS = 10000;
 
 
     /* The supported terminal cursor styles. */
@@ -1073,7 +1077,9 @@ public final class TerminalEmulator {
                             // Request DEC private mode (DECRQM).
                             int mode = getArg0(0);
                             int value;
-                            if (mode == 47 || mode == 1047 || mode == 1049) {
+                            if (mode == 2026) {
+                                value = isDrawingFrame() ? 1 : 2;
+                            } else if (mode == 47 || mode == 1047 || mode == 1049) {
                                 // This state is carried by mScreen pointer.
                                 value = (mScreen == mAltBuffer) ? 1 : 2;
                             } else {
@@ -1878,6 +1884,9 @@ public final class TerminalEmulator {
             }
             case 2004:
                 // Bracketed paste mode - setting bit is enough.
+                break;
+            case 2026: // Synchronized output.
+                mFrameUntil = setting ? System.currentTimeMillis() + 150 : 0;
                 break;
             default:
                 unknownParameter(externalBit);
@@ -2708,7 +2717,7 @@ public final class TerminalEmulator {
                     // with binder transactions, including clipboard, otherwise can result in a
                     // `TransactionTooLargeException`.
                     // - https://www.reddit.com/r/tasker/comments/prro8t/autoshare_crashed_when_i_pasted_the_file_path/
-                    terminalControlArgsMaxLength = (100 * 1024)  +
+                    terminalControlArgsMaxLength = (256 * 1024)  +
                         /* `52;Pc;` */ 10;
                     break;
                 case 1337: // iTerm image command sends the base64 encoded image, do not run complex logic for each byte.
@@ -2849,8 +2858,15 @@ public final class TerminalEmulator {
                     }
                 }
                 break;
+            case 8: { // A link: "params;address" before its text, ";" after it.
+                String address = textParameter.substring(textParameter.indexOf(';') + 1);
+                mLink = address.isEmpty() || address.length() > 4096 ? null : address;
+                break;
+            }
             case 52: // Manipulate Selection Data. Skip the optional first selection parameter(s).
                 int startIndex = textParameter.indexOf(";") + 1;
+                // "?" asks for the clipboard: programs do not get it, and it must not be emptied either.
+                if (textParameter.startsWith("?", startIndex)) break;
                 try {
                     String clipboardText = new String(Base64.decode(textParameter.substring(startIndex), Base64.DEFAULT), StandardCharsets.UTF_8);
                     mSession.onCopyTextToClipboard(clipboardText);
@@ -3285,6 +3301,16 @@ public final class TerminalEmulator {
      *
      * @param codePoint The code point of the character to display
      */
+    /** True while a program is in the middle of drawing a frame (DECSET 2026); a program that forgets to end it is not waited for. */
+    public boolean isDrawingFrame() {
+        return System.currentTimeMillis() < mFrameUntil;
+    }
+
+    /** Tells a program that asked for it (DECSET 1004) that the terminal is in front, or not. */
+    public void reportFocus(boolean inFront) {
+        if (isDecsetInternalBitSet(DECSET_BIT_SEND_FOCUS_EVENTS)) mSession.write(inFront ? "\033[I" : "\033[O");
+    }
+
     private void emitCodePoint(int codePoint) {
         mLastEmittedCodePoint = codePoint;
         if (mUseLineDrawingUsesG0 ? mUseLineDrawingG0 : mUseLineDrawingG1) {
@@ -3428,6 +3454,7 @@ public final class TerminalEmulator {
         // TODO: Check if there are thread synchronization issues with mCursorCol and mCursorRow, possibly causing others bugs too.
         if (column < 0) column = 0;
         mScreen.setChar(column, mCursorRow, codePoint, getStyle());
+        mScreen.setLink(column, mCursorRow, displayWidth, mLink);
 
         if (autoWrap && displayWidth > 0)
             mAboutToAutoWrap = (mCursorCol == mRightMargin - displayWidth);
@@ -3486,6 +3513,8 @@ public final class TerminalEmulator {
 
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
+        mLink = null;
+        mFrameUntil = 0;
         setCursorStyle();
         mArgIndex = 0;
         mContinueSequence = false;

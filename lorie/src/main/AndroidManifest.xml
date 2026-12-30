@@ -10,7 +10,7 @@
     <application
         android:allowBackup="false"
         tools:ignore="DataExtractionRules,GoogleAppIndexingWarning">
-        <activity
+        <activity android:process=":x11"
             android:name=".MainActivity"
             android:taskAffinity=".MainActivity"
             android:icon="@mipmap/lorie_ic_launcher"
@@ -24,7 +24,7 @@
             android:windowSoftInputMode="stateHidden|adjustNothing"
             android:exported="true">
         </activity>
-        <activity
+        <activity android:process=":x11"
             android:name=".MainActivity$MainActivityTagged"
             android:taskAffinity=""
             android:theme="@style/LorieAppTheme"
@@ -35,7 +35,7 @@
             android:resizeableActivity="true"
             android:windowSoftInputMode="stateHidden|adjustNothing"
             android:exported="false" />
-        <activity
+        <activity android:process=":x11"
             android:theme="@style/Theme.AppCompat.DayNight"
             android:excludeFromRecents="true"
             android:name=".LoriePreferences"
@@ -48,12 +48,12 @@
 
 
         <!-- Open to other apps because Termux sends it; MainActivity checks that the sender really is Termux. -->
-        <receiver android:name=".LorieApp$Receiver" android:exported="true" tools:ignore="ExportedReceiver">
+        <receiver android:process=":x11" android:name=".LorieApp$Receiver" android:exported="true" tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="com.termux.x11.CmdEntryPoint.ACTION_START" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".LorieApp$InternalReceiver" android:exported="false">
+        <receiver android:process=":x11" android:name=".LorieApp$InternalReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="com.termux.x11.ACTION_STOP" />
                 <action android:name="com.termux.x11.ACTION_PREFERENCES_CHANGED" />

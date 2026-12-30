@@ -172,6 +172,17 @@ public final class TerminalBuffer {
         return builder.toString();
     }
 
+    /** The address the cell links to (OSC 8), or null. */
+    public String getLinkAt(int x, int y) {
+        if (y < -getActiveTranscriptRows() || y >= mScreenRows) return null;
+        TerminalRow row = mLines[externalToInternalRow(y)];
+        return row == null ? null : row.getLink(x);
+    }
+
+    void setLink(int x, int y, int width, String link) {
+        if (link != null) allocateFullLineIfNecessary(externalToInternalRow(y)).setLink(x, width, link);
+    }
+
     public String getWordAtLocation(int x, int y) {
         // Set y1 and y2 to the lines where the wrapped line starts and ends.
         // I.e. if a line that is wrapped to 3 lines starts at line 4, and this

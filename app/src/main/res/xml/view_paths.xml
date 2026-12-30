@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files the person hands to another app. The provider is not exported: an app gets the one file it was given. -->
+<paths>
+    <root-path name="phone" path="/" />
+</paths>

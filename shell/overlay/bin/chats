@@ -1,0 +1,5 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# chats               past Claude chats; type a number to go on with one
+# chats find WORDS    every place where that was said (no tokens)
+# chats read ID       read a chat's text (no tokens)
+exec proot-distro login ubuntu -- bash /data/data/home.shell/files/usr/share/shell/chats "$@"

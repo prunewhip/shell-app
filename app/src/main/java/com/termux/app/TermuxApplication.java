@@ -23,6 +23,14 @@ public class TermuxApplication extends com.termux.x11.LorieApp {
     public void onCreate() {
         super.onCreate();
 
+        // Vox and the Linux screen have processes of their own, so closing them gives all their memory back.
+        // Nothing of the terminal is set up there.
+        String process = getProcessName();
+        if (!process.equals(getPackageName())) {
+            android.webkit.WebView.setDataDirectorySuffix(process.substring(process.indexOf(':') + 1));
+            return;
+        }
+
         Context context = getApplicationContext();
 
         // Set crash handler for the app

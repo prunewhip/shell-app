@@ -250,7 +250,8 @@ public final class KeyHandler {
                 // This is back-tab when shifted:
                 return (keyMode & KEYMOD_SHIFT) == 0 ? "\011" : "\033[Z";
             case KEYCODE_ENTER:
-                return ((keyMode & KEYMOD_ALT) == 0) ? "\r" : "\033\r";
+                // Shift+Enter is a new line in Claude Code and others: the same as Alt+Enter.
+                return ((keyMode & (KEYMOD_ALT | KEYMOD_SHIFT)) == 0) ? "\r" : "\033\r";
 
             case KEYCODE_NUMPAD_ENTER:
                 return keypadApplication ? transformForModifiers("\033O", keyMode, 'M') : "\n";

@@ -1,0 +1,299 @@
+package com.termux.app.home;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Listening and speaking, with what Android already has: no model of our own is kept or loaded.
+ *
+ * Both sides are made at the first use and let go after a minute without one. Words are recognised on the phone itself
+ * where Android can; its language pack is fetched only when the person asks for it. The page hears about everything in
+ * onVoice(what, data): ready, level, partial, final, quiet, pack, failed, speaking, spoken.
+ */
+final class Voice implements RecognitionListener {
+
+    private static final long REST = 60_000;
+
+    private final HomePanel panel;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private OwnPage page;
+    private SpeechRecognizer ears;
+    private boolean local, online, listening;
+    private TextToSpeech mouth;
+    private boolean mouthReady;
+    private final List<String[]> waiting = new ArrayList<>();
+    private AudioFocusRequest focus;
+    private float rate = 1;
+    private String voice = "";
+    private long lastLevel;
+    private final Runnable restEars = this::dropEars, restMouth = this::dropMouth;
+
+    Voice(HomePanel panel) {
+        this.panel = panel;
+    }
+
+    private void tell(String what, Object data) {
+        if (page != null) page.call("onVoice", what, data);
+    }
+
+    // ---- listening
+
+    private Intent wish() {
+        return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, panel.a.getPackageName());
+    }
+
+    /** @param mayGoOnline whether Android's online recogniser may be used where the phone cannot do it alone. */
+    void listen(OwnPage from, boolean mayGoOnline) {
+        page = from;
+        if (panel.a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            online = mayGoOnline;
+            panel.a.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, HomePanel.MICROPHONE);
+            return;
+        }
+        if (listening) return;
+        if (ears != null && online != mayGoOnline) dropEars();
+        online = mayGoOnline;
+        if (ears == null) {
+            local = SpeechRecognizer.isOnDeviceRecognitionAvailable(panel.a) && !online;
+            if (!local && !online) { tell("pack", "none"); return; }
+            if (!local && !SpeechRecognizer.isRecognitionAvailable(panel.a)) { tell("failed", "This phone has no speech recognition."); return; }
+            ears = local ? SpeechRecognizer.createOnDeviceSpeechRecognizer(panel.a) : SpeechRecognizer.createSpeechRecognizer(panel.a);
+            ears.setRecognitionListener(this);
+        }
+        main.removeCallbacks(restEars);
+        listening = true;
+        focus(true);
+        ears.startListening(wish());
+    }
+
+    void allowed(boolean yes) {
+        if (yes && page != null) listen(page, online); else tell("failed", "Shell may not use the microphone. More > Microphone turns it on.");
+    }
+
+    /** Ends what is being said; what was heard still comes as "final". */
+    void enough() {
+        if (ears != null && listening) ears.stopListening();
+    }
+
+    void deaf() {
+        if (ears != null && listening) ears.cancel();
+        rested();
+    }
+
+    /** Fetches Android's own offline speech pack (its size and progress are shown by Android). */
+    void fetchPack() {
+        if (Build.VERSION.SDK_INT < 33 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(panel.a)) {
+            tell("failed", "This phone has no offline speech recognition.");
+            return;
+        }
+        dropEars();
+        ears = SpeechRecognizer.createOnDeviceSpeechRecognizer(panel.a);
+        local = true;
+        ears.setRecognitionListener(this);
+        ears.triggerModelDownload(wish());
+        main.postDelayed(restEars, REST);
+    }
+
+    private void rested() {
+        listening = false;
+        main.removeCallbacks(restEars);
+        main.postDelayed(restEars, REST);
+    }
+
+    private void dropEars() {
+        listening = false;
+        main.removeCallbacks(restEars);
+        if (ears != null) ears.destroy();
+        ears = null;
+    }
+
+    private static String best(Bundle b) {
+        ArrayList<String> all = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        return all == null || all.isEmpty() || all.get(0) == null ? "" : all.get(0);
+    }
+
+    @Override public void onReadyForSpeech(Bundle b) { tell("ready", local ? "phone" : "online"); }
+    @Override public void onBeginningOfSpeech() {}
+    @Override public void onBufferReceived(byte[] b) {}
+    @Override public void onEndOfSpeech() {}
+    @Override public void onEvent(int type, Bundle b) {}
+
+    @Override
+    public void onRmsChanged(float db) {
+        long now = System.currentTimeMillis();
+        if (now - lastLevel < 80) return; // enough for the picture, and easy on the processor
+        lastLevel = now;
+        tell("level", Math.round(Math.max(0, Math.min(1, (db + 2) / 12)) * 100) / 100.0);
+    }
+
+    @Override
+    public void onPartialResults(Bundle b) {
+        String t = best(b);
+        if (!t.isEmpty()) tell("partial", t);
+    }
+
+    @Override
+    public void onResults(Bundle b) {
+        rested();
+        String t = best(b);
+        tell(t.isEmpty() ? "quiet" : "final", t);
+    }
+
+    @Override
+    public void onError(int e) {
+        rested();
+        if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) tell("quiet", "");
+        else if (e == 12 || e == 13) { dropEars(); tell("pack", e == 13 ? "missing" : "none"); } // language not supported / not downloaded
+        else if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) tell("failed", "No internet for speech recognition.");
+        else if (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT || e == 11) { dropEars(); tell("quiet", ""); }
+        else tell("failed", "The microphone did not work (" + e + ").");
+    }
+
+    // ---- speaking
+
+    void speak(OwnPage from, String id, String text) {
+        page = from;
+        main.removeCallbacks(restMouth);
+        if (mouth == null) {
+            mouthReady = false;
+            mouth = new TextToSpeech(panel.a.getApplicationContext(), status -> main.post(() -> {
+                if (mouth == null) return;
+                if (status != TextToSpeech.SUCCESS) { dropMouth(); tell("failed", "This phone's speech engine did not start."); return; }
+                mouthReady = true;
+                mouth.setAudioAttributes(attributes());
+                mouth.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override public void onStart(String id) { tell("speaking", id); }
+                    @Override public void onDone(String id) { ended(id); }
+                    @Override public void onError(String id) { ended(id); }
+                    @Override public void onStop(String id, boolean interrupted) { }
+                });
+                sound();
+                for (String[] w : waiting) say(w[0], w[1]);
+                waiting.clear();
+            }));
+        }
+        if (mouthReady) say(id, text); else waiting.add(new String[]{id, text});
+    }
+
+    private void ended(String id) {
+        tell("spoken", id);
+        main.post(() -> {
+            main.removeCallbacks(restMouth);
+            main.postDelayed(restMouth, REST);
+        });
+    }
+
+    private void say(String id, String text) {
+        focus(true);
+        mouth.speak(text.length() > 3900 ? text.substring(0, 3900) : text, TextToSpeech.QUEUE_ADD, null, id);
+    }
+
+    void hush() {
+        waiting.clear();
+        if (mouth != null && mouthReady) mouth.stop();
+        focus(false);
+        main.removeCallbacks(restMouth);
+        main.postDelayed(restMouth, REST);
+    }
+
+    void use(String voiceName, float speed) {
+        voice = voiceName == null ? "" : voiceName;
+        rate = Math.max(0.5f, Math.min(2.5f, speed));
+        if (mouth != null && mouthReady) sound();
+    }
+
+    private void sound() {
+        mouth.setSpeechRate(rate);
+        try {
+            for (android.speech.tts.Voice v : mouth.getVoices()) if (v.getName().equals(voice)) mouth.setVoice(v);
+        } catch (RuntimeException e) {
+            // an engine without a list of voices: its own default
+        }
+    }
+
+    /** The voices for the phone's language, best first, that need no internet and no download. */
+    void voices(OwnPage from, String id) {
+        page = from;
+        if (mouth == null || !mouthReady) {
+            speak(from, "warm", " ");
+            main.postDelayed(() -> { if (mouth != null) voices(from, id); }, 400);
+            return;
+        }
+        JSONArray all = new JSONArray();
+        try {
+            List<android.speech.tts.Voice> list = new ArrayList<>(mouth.getVoices());
+            list.sort((x, y) -> y.getQuality() - x.getQuality());
+            for (android.speech.tts.Voice v : list) {
+                if (v.isNetworkConnectionRequired() || !v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage())) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                all.put(new JSONObject().put("name", v.getName()).put("place", v.getLocale().getDisplayCountry()).put("good", v.getQuality() >= 400));
+            }
+        } catch (JSONException | RuntimeException e) {
+            // an empty list
+        }
+        from.call("reply", id, 200, all.toString());
+    }
+
+    private void dropMouth() {
+        main.removeCallbacks(restMouth);
+        waiting.clear();
+        if (mouth != null) mouth.shutdown();
+        mouth = null;
+        mouthReady = false;
+        focus(false);
+    }
+
+    private static AudioAttributes attributes() {
+        return new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
+    }
+
+    /** Music and podcasts wait while we talk, and go on after. */
+    private void focus(boolean on) {
+        AudioManager m = (AudioManager) panel.a.getSystemService(Context.AUDIO_SERVICE);
+        if (on && focus == null) {
+            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes())
+                .setOnAudioFocusChangeListener(change -> { if (change < 0) main.post(() -> tell("lost", "")); }).build();
+            m.requestAudioFocus(focus);
+        } else if (!on && focus != null) {
+            m.abandonAudioFocusRequest(focus);
+            focus = null;
+        }
+    }
+
+    /** In use, or used in the last minute. */
+    boolean active() {
+        return ears != null || mouth != null;
+    }
+
+    void destroy() {
+        dropEars();
+        dropMouth();
+        page = null;
+    }
+}

@@ -191,6 +191,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
     @Override
     public void onBell(@NonNull TerminalSession session) {
+        if (mActivity.getHome() != null && mActivity.getHome().bell(session)) return; // not on the screen: a notification
         if (!mActivity.isVisible()) return;
 
         switch (mActivity.getProperties().getBellBehaviour()) {
