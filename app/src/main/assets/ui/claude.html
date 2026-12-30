@@ -127,16 +127,21 @@ new IntersectionObserver(async e => {
 
 // ---- what goes wrong with the line to Claude
 let invited = '' // the code `chats link` in Termux came with
+/** Opens Termux for a moment: Claude wakes there, or gives the code to link with, and this app comes back. */
+async function wakeThere(typed) {
+  fill(mk('div', { className: 'line', textContent: 'Waking Claude in Termux…' }))
+  try { await call('wakeClaude'); if (!invited) connect() } catch (e) { trouble({ code: 0, text: typed == 'chats link' ? 'none' : 'asleep' }); note('It did not answer', e.code == 504 ? `Termux was open already, so nothing new began there. Type in it:\n\n${typed}` : e.text) }
+}
 function trouble(e) {
   const t = e && e.code === 0 ? e.text : ''
   if (!t) { fail(e && e.text || e); return }
   setBusy(false)
-  const st = state(), w = mk('div', { id: 'hi' }, mk('div', { className: 'orb', innerHTML: svg('spark') })), again = big('Try again', () => { fill(hello()); connect() })
+  const st = state(), w = mk('div', { id: 'hi' }, mk('div', { className: 'orb', innerHTML: svg('spark') })), again = big('Try again', () => { fill(hello()); connect() }, t == 'asleep' ? 'soft' : '')
   if (t == 'none') {
     const code = mk('input', { inputMode: 'numeric', placeholder: '6 digits', value: invited, maxLength: 7, style: 'font-size:25px;letter-spacing:4px' })
-    w.append(mk('h1', { textContent: invited ? 'Link your Claude' : 'Where is your Claude?' }), card(mk('label', {}, invited ? 'Termux shows this code. Is it the same?' : 'It lives in Termux: type the code it shows there', code), !invited && row('How do I get the code?', () => note('Code from Termux', 'In Termux, type\n\nchats link\n\nand Shell opens with the code filled in. Or ask Claude there: “link yourself to Shell”.'))), big('Link', async () => { try { await call('pair', code.value.replace(/\D/g, '')); invited = ''; fill(hello()); connect() } catch (x) { note('Not linked', x.code === 0 ? (x.text == 'asleep' ? 'Claude in Termux is not listening. Type “chats link” there first.' : 'The line broke. Try once more.') : JSON.parse(x.text).error) } }), mk('div', { style: 'height:22px' }),
+    w.append(mk('h1', { textContent: invited ? 'Link your Claude' : 'Where is your Claude?' }), card(mk('label', {}, invited ? 'Termux shows this code. Is it the same?' : 'It lives in Termux: type the code it shows there', code), !invited && row('Get the code from Termux', () => wakeThere('chats link'), { sub: 'Or type there:  chats link' })), big('Link', async () => { try { await call('pair', code.value.replace(/\D/g, '')); invited = ''; fill(hello()); connect() } catch (x) { note('Not linked', x.code === 0 ? (x.text == 'asleep' ? 'Claude in Termux is not listening. Type “chats link” there first.' : 'The line broke. Try once more.') : JSON.parse(x.text).error) } }), mk('div', { style: 'height:22px' }),
       card(row('Put a new Claude in this app', () => sure('A new Claude, here', `This gets Ubuntu and Claude Code from their own sites and puts them inside Shell (about 1.5 GB; ${(st.free / 1e9).toFixed(1)} GB is free). At the end you sign in once.`, 'Set it up', () => A.run('Claude', 'claude-setup')), { g: 'box', sub: 'Then Shell needs no other app' }), row('Bring everything from Termux', moving, { g: 'down', sub: 'Your Ubuntu with Claude, chats and projects' })))
-  } else w.append(mk('h1', { textContent: { asleep: 'Claude is asleep in Termux', stranger: 'Something else answers there', failed: 'Claude did not start' }[t] || 'The line broke' }), mk('p', { style: 'color:var(--dim);margin-bottom:22px', textContent: { asleep: 'Open Termux once and type “chats on”. When your Ubuntu has moved into Shell this is not needed.', stranger: 'Another program uses Claude’s place on this phone, so Shell told it nothing.', failed: 'Ubuntu may still be starting.' }[t] || 'What you sent may or may not have arrived.' }), again)
+  } else w.append(mk('h1', { textContent: { asleep: 'Claude is asleep in Termux', stranger: 'Something else answers there', failed: 'Claude did not start' }[t] || 'The line broke' }), mk('p', { style: 'color:var(--dim);margin-bottom:22px', textContent: { asleep: 'Shell opens Termux for a moment to wake it, and comes back. Once your Ubuntu has moved into Shell this is not needed.', stranger: 'Another program uses Claude’s place on this phone, so Shell told it nothing.', failed: 'Ubuntu may still be starting.' }[t] || 'What you sent may or may not have arrived.' }), t == 'asleep' ? big('Wake it', () => wakeThere('chats on')) : '', t == 'asleep' ? mk('div', { style: 'height:10px' }) : '', again)
   fill(w)
 }
 function fail(t, text) { keepLow(() => msgs.append(mk('div', { className: 'err' }, String(t || 'It stopped without a reason.'), text ? mk('button', { textContent: 'Put my message back', onclick: e => { box.value = text; grow(); e.target.closest('.err').remove() } }) : ''))) }

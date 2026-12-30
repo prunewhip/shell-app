@@ -1,25 +1,33 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # chats link   lets Shell use the Claude that is in this Termux: Shell opens with a code, tap Link there
-# chats on     wakes it for Shell (after a restart of the phone) · chats off
+# chats on     wakes it for Shell · chats off
 # chats move   moves this Ubuntu, with Claude and all projects, into Shell
+# chats wake   ~/.bashrc has this: opening Termux is enough to wake Claude for Shell, once they are linked
 # The rest is the same as in Shell: chats · chats find WORDS · chats read ID
-S=/root/.local/share/shell
-up() { (: </dev/tcp/127.0.0.1/8840) 2>/dev/null; }
+S=/root/.local/share/shell P=${SHELL_CHAT_PORT:-8840}
+conf=${SHELL_CHAT_CONF:-/data/data/com.termux/files/usr/var/lib/proot-distro/containers/ubuntu/rootfs/root/.config/shell-chat}
+up() { (: <"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+app() { am start --user 0 -n home.shell/com.termux.app.TermuxActivity "$@" >/dev/null 2>&1; }
+on() {
+	termux-wake-lock 2>/dev/null
+	up $P && return # what is started inside Ubuntu ends with its session, so it is started from here
+	setsid nohup proot-distro login ubuntu -- python3 -I $S/chat.py serve --stay >/dev/null 2>&1 </dev/null &
+	for _ in $(seq 80); do up $P && return; sleep 0.3; done
+	echo "It did not start: python3 -I $S/chat.py serve   in Ubuntu shows why."; return 1
+}
+link() { said=$(proot-distro login ubuntu -- python3 -I $S/chat.py link); code=${said//[!0-9]/}; echo "$said"; app --es code "${code:0:6}"; }
 case "$1" in
 	move)
 		termux-wake-lock 2>/dev/null
-		(sleep 1.5; am start -n home.shell/com.termux.app.TermuxActivity --es code move) >/dev/null 2>&1 &
+		(sleep 1.5; app --es code move) &
 		exec python3 -I /data/data/com.termux/files/usr/libexec/shell-move.py give ;;
 	off) pkill -f 'shell/[c]hat.py serve'; echo "Off."; exit ;;
-	on | link)
-		termux-wake-lock 2>/dev/null
-		if ! up; then # started from here: what is started inside Ubuntu ends with its session
-			setsid nohup proot-distro login ubuntu -- python3 -I $S/chat.py serve --stay >/dev/null 2>&1 </dev/null &
-			for _ in $(seq 80); do up && break; sleep 0.3; done
-			up || { echo "It did not start: python3 -I $S/chat.py serve   in Ubuntu shows why."; exit 1; }
-		fi
-		[ "$1" = on ] && { am start -n home.shell/com.termux.app.TermuxActivity >/dev/null 2>&1; exit; }
-		said=$(proot-distro login ubuntu -- python3 -I $S/chat.py link); echo "$said"; code=${said//[!0-9]/}
-		am start -n home.shell/com.termux.app.TermuxActivity --es code "${code:0:6}" >/dev/null 2>&1; exit ;;
+	on) on && app; exit ;;
+	link) on && link; exit ;;
+	wake) # Shell listens on the next port but one while it waits for this: then it was Shell that opened Termux, and it comes back
+		up $((P + 2)) && asked=1
+		[ -e "$conf/linked" ] || [ -n "$asked" ] || exit 0
+		(on && [ -n "$asked" ] && { if [ -e "$conf/linked" ]; then app; else link; fi; }) >/dev/null 2>&1 </dev/null &
+		exit 0 ;;
 esac
 exec proot-distro login ubuntu -- bash $S/chats "$@"

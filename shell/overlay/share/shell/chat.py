@@ -100,6 +100,8 @@ class Pairing:
             except (OSError, ValueError):
                 return False
             good = p["tries"] > 0 and time.time() < p["until"] and hmac.compare_digest(str(code).encode(), p["code"].encode())
+            if good:
+                private(f"{CONF}/linked", "")  # from now on `chats wake` wakes this server when Termux opens
             p["tries"] -= 1
             if good or p["tries"] <= 0 or time.time() >= p["until"]:
                 os.unlink(f"{CONF}/pair")

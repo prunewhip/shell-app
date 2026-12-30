@@ -1,6 +1,7 @@
 package com.termux.app.home;
 
 import android.content.Context;
+import android.content.Intent;
 import android.os.FileObserver;
 import android.os.PowerManager;
 
@@ -19,6 +20,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -61,7 +64,7 @@ final class ChatLink {
         private static String say(String state) {
             switch (state) {
                 case "none": return "Shell does not know a Claude yet. Open the Claude screen once.";
-                case "asleep": return "Claude is asleep in Termux. Open Termux and type: chats on";
+                case "asleep": return "Claude is asleep in Termux. The Claude screen can wake it.";
                 case "stranger": return "Another program uses Claude's place on this phone.";
                 case "failed": return "Claude did not start. Ubuntu may still be starting: try again in a moment.";
                 default: return "The line to Claude broke.";
@@ -347,6 +350,24 @@ final class ChatLink {
         } catch (IOException | JSONException | android.system.ErrnoException e) {
             page.call("reply", id, 0, "cut");
         }
+    }
+
+    /** Opens Termux, where a new session wakes the Claude there and opens this app again (chats wake in shell/old-termux). */
+    void wakeThere(OwnPage page, String id) {
+        Intent termux = panel.a.getPackageManager().getLaunchIntentForPackage("com.termux");
+        if (termux == null) { page.call("reply", id, 500, "Termux is not on this phone."); return; }
+        // Open while this app waits: that is how the other side knows who opened Termux.
+        try (ServerSocket asks = new ServerSocket(PORT + 2, 4, InetAddress.getByAddress(new byte[]{127, 0, 0, 1}))) {
+            panel.main(() -> panel.a.startActivity(termux));
+            for (int i = 0; i < 100 && !Commands.open(PORT); i++) Thread.sleep(300);
+        } catch (IOException e) {
+            page.call("reply", id, 500, String.valueOf(e.getMessage()));
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        page.call("reply", id, Commands.open(PORT) ? 200 : 504, "{}");
     }
 
     /** The processor stays on while Claude works (an hour at most), also with the screen off, and not a moment longer. */

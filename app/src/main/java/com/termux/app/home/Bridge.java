@@ -389,6 +389,12 @@ final class Bridge {
         panel.pool.execute(() -> panel.chat.pair(page, id, code));
     }
 
+    /** Wakes the Claude in Termux, or gets the code to link to it: 200 once it answers. */
+    @JavascriptInterface
+    public void wakeClaude(String id) {
+        panel.pool.execute(() -> panel.chat.wakeThere(page, id));
+    }
+
     @JavascriptInterface
     public void busy(boolean on) {
         panel.chat.busy(on);
