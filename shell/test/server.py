@@ -84,4 +84,4 @@ try:
 finally:
     p.poll() is None and p.terminate(); p.wait(5); e=open(D+'/err').read(); print('server said:',e[-600:] or 'nothing')
     json.dump([out[k][0]['chat'] for k in ('ask_edit','deny') if k in out],open(D+'/made','w'))
-print('FAILED' if bad else 'all good',bad,D)
+print('FAILED' if bad else 'ALL GOOD',bad,D); bad or subprocess.run([sys.executable,'-I',os.path.dirname(os.path.abspath(__file__))+'/tidy.py',D])

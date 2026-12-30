@@ -55,4 +55,4 @@ def terminal():
 try:
     ts=[threading.Thread(target=f) for f in (podcast,careful,design,terminal)]; [t.start() for t in ts]; [t.join(200) for t in ts]
 finally:
-    p.terminate(); p.wait(8); e=open(D+'/err').read(); ok('no errors in the server',not e,e[-1500:]); print('FAILED' if bad else 'ALL GOOD',D)
+    p.terminate(); p.wait(8); e=open(D+'/err').read(); ok('no errors in the server',not e,e[-1500:]); print('FAILED' if bad else 'ALL GOOD',D); bad or subprocess.run([sys.executable,'-I',os.path.dirname(os.path.abspath(__file__))+'/tidy.py',D])

@@ -64,4 +64,4 @@ try:
         return follow(r['run'],r['after'],lambda e:(got.append(e.get('d','')) or 'finished' in ''.join(got).lower()) and e['t']=='end',do,40)
     bg=background(); ok('a background job outlives the idle limit',[e['left'] for e in bg if e['t']=='tasks']==[1,0],kinds(bg) if 0 else [e for e in bg if e['t']=='tasks'])
 finally:
-    p.terminate(); p.wait(5)
+    p.terminate(); p.wait(5); print('FAILED' if bad else 'ALL GOOD'); bad or subprocess.run([sys.executable,'-I',os.path.dirname(os.path.abspath(__file__))+'/tidy.py',D])
