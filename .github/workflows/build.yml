@@ -40,6 +40,13 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build libssl-dev zlib1g-dev > /dev/null
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_VOX"; cd vox-src/examples/ssh/native/third_party
           ./build.sh; ./fetch_sherpa.sh sherpa; ./fetch_llama.sh llama; ./fetch_opencl.sh opencl
+  tests: # the screens, Claude's side without a Claude, the mover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd shell/test && npm install --no-save --no-audit --no-fund playwright@1.49.1 && npx playwright install --with-deps chromium > /dev/null
+      - run: shell/test/run.sh
   apk:
     needs: [bootstrap, native]
     runs-on: ubuntu-24.04

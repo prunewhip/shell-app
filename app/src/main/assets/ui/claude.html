@@ -40,7 +40,7 @@ body{display:flex;flex-direction:column}.dock{display:none}#low{order:2}#now{ord
 <div class="top"><button id="menu" class="ib" aria-label="Your chats"></button><button id="title"><b>Claude</b><small></small></button><button id="fresh" class="ib" aria-label="New chat"></button></div>
 <div id="log"><div id="top"></div><div id="msgs"></div><div id="st"><div class="spark"></div><span></span><small></small></div></div>
 <div id="low"><button id="down" class="ib" aria-label="To the end"></button><div id="ask" role="alertdialog"></div>
-<div id="box" class="ask"><div id="pics"></div><textarea id="in" rows="1" placeholder="Ask Claude to do anything" autocapitalize="sentences"></textarea>
+<div id="box" class="ask"><div id="pics"></div><textarea id="in" rows="1" data-hint="Ask Claude to do anything|Ask Claude" autocapitalize="sentences"></textarea>
 <div id="tools"><button id="add" class="ib" aria-label="Add pictures or a file"></button><button id="mode"></button><span class="gap"></span><button id="mic" class="ib" aria-label="Speak instead of typing"></button><button id="go" class="orb"></button></div></div></div>
 <input id="file" type="file" accept="image/*" multiple hidden>
 <div id="veil"></div><div id="side"><label class="field"><input id="q" placeholder="Search everything that was said" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label><button class="big" id="new2">New chat</button><div id="list"></div><div id="use"></div></div>

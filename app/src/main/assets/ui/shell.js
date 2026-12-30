@@ -156,7 +156,10 @@ const nav = here => {
 // ---- dark or light ("auto" follows the phone), and how large everything is
 const look = () => {
   const l = mine('look.json', {}), light = l.theme == 'light' || l.theme == 'auto' && matchMedia('(prefers-color-scheme:light)').matches
-  document.documentElement.classList.toggle('light', light); document.body.style.zoom = l.text || Math.min(1.3, Math.max(.95, state().text || 1)); paintBars(); return light
+  document.documentElement.classList.toggle('light', light); const size = l.text || Math.min(1.3, Math.max(.95, state().text || 1)); document.body.style.zoom = size
+  document.body.classList.toggle('large', innerWidth / size < 300) // little room: see .large
+  for (const e of document.querySelectorAll('[data-hint]')) e.placeholder = e.dataset.hint.split('|')[innerWidth / size < 340 ? 1 : 0]
+  paintBars(); return light
 }
 const paintBars = (v = '--bg') => A.look(getComputedStyle(document.documentElement).getPropertyValue(v).trim(), document.documentElement.classList.contains('light'))
 look()
