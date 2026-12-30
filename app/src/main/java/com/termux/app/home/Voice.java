@@ -177,8 +177,9 @@ final class Voice implements RecognitionListener {
 
     // ---- speaking
 
+    /** @param from the page that wants to hear how it goes, or null */
     void speak(OwnPage from, String id, String text) {
-        page = from;
+        if (from != null) page = from;
         main.removeCallbacks(restMouth);
         if (mouth == null) {
             mouthReady = false;

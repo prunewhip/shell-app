@@ -61,7 +61,7 @@ jobs:
         with: { distribution: temurin, java-version: "17", cache: gradle }
       - run: python3 shell/prepare-vox.py vox-src/examples/ssh
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VOX" "ndk;$NDK_TERM" "cmake;3.31.6" "platforms;android-36" > /dev/null
-      - run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+      - run: ./gradlew --no-daemon --stacktrace :terminal-emulator:testReleaseUnitTest :app:assembleRelease
       - run: |
           mkdir out; cp app/build/outputs/apk/release/*.apk out/shell-unsigned.apk
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)

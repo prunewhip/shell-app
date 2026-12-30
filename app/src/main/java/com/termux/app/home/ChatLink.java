@@ -1,7 +1,10 @@
 package com.termux.app.home;
 
 import android.content.Context;
+import android.os.FileObserver;
 import android.os.PowerManager;
+
+import androidx.annotation.Nullable;
 
 import com.termux.shared.termux.TermuxConstants;
 
@@ -40,12 +43,44 @@ final class ChatLink {
     private static final String SERVE = "exec proot-distro login ubuntu -- python3 -I "
         + TermuxConstants.TERMUX_PREFIX_DIR_PATH + "/share/shell/chat.py serve";
 
+    /** What a running Claude does, as lines of JSON; cut() once, when there will be no more. */
+    interface Events {
+        void lines(String lines);
+        void cut();
+    }
+
+    /** The line is not up; the message is why: none, asleep, stranger, failed (see connect) or cut. */
+    static final class Down extends IOException {
+        final String state;
+
+        Down(String state) {
+            super(say(state));
+            this.state = state;
+        }
+
+        private static String say(String state) {
+            switch (state) {
+                case "none": return "Shell does not know a Claude yet. Open the Claude screen once.";
+                case "asleep": return "Claude is asleep in Termux. Open Termux and type: chats link";
+                case "stranger": return "Another program uses Claude's place on this phone.";
+                case "failed": return "Claude did not start. Ubuntu may still be starting: try again in a moment.";
+                default: return "The line to Claude broke.";
+            }
+        }
+    }
+
+    /** The other side said no, and why. */
+    static final class Refused extends IOException {
+        Refused(String why) { super(why); }
+    }
+
     private final HomePanel panel;
     private final File linkedKey = new File(Commands.HOME, ".config/shell-chat/key");
-    private final Object following = new Object();
+    private final Object linking = new Object(); // its own lock: starting Claude can take half a minute
     private volatile boolean proven;
-    private HttpURLConnection stream;
-    private String streamRun = "";
+    private Follow shown; // what the Claude page follows
+    private volatile String given = ""; // the app's pages as Claude has them
+    private FileObserver starts;
     private PowerManager.WakeLock awake;
 
     ChatLink(HomePanel panel) {
@@ -70,7 +105,11 @@ final class ChatLink {
     }
 
     /** up · none (no Claude known) · asleep (linked, but the other side is off) · stranger (something else has the port) · failed */
-    private synchronized String connect() {
+    private String connect() {
+        synchronized (linking) { return connect1(); }
+    }
+
+    private String connect1() {
         boolean open = Commands.open(PORT);
         if (proven && open) return "up";
         proven = false;
@@ -87,7 +126,26 @@ final class ChatLink {
         }
         if (key() == null) return "none";
         proven = prove();
-        return proven ? "up" : "stranger";
+        if (!proven) return "stranger";
+        given = "";
+        panel.tools.listen();
+        return "up";
+    }
+
+    /** When Claude's side already runs (a Claude in a terminal started it): the app is there for its tools. Starts nothing. */
+    void wake() {
+        if (Commands.open(PORT) && key() != null) connect();
+        File conf = new File(Commands.UBUNTU, "root/.config/shell-chat");
+        synchronized (this) {
+            if (starts != null || !conf.isDirectory()) return;
+            starts = new FileObserver(conf, FileObserver.MOVED_TO | FileObserver.CLOSE_WRITE) {
+                @Override
+                public void onEvent(int event, @Nullable String name) {
+                    if ("chat-tools.json".equals(name)) panel.later(ChatLink.this::wake, 1500); // chat.py writes it when it starts
+                }
+            };
+            starts.startWatching();
+        }
     }
 
     private boolean prove() {
@@ -138,57 +196,134 @@ final class ChatLink {
         }
     }
 
-    /** reply(id, code, text) in the page; code 0 with the state of the line when it is not up. */
-    void ask(OwnPage page, String id, String method, String path, String body) {
+    /** {code, text}. Asked again when the line had just closed, but nothing is ever sent twice. */
+    private String[] request(String method, String path, String body) throws IOException {
         for (int i = 0; ; i++) {
             String state = connect();
-            if (!"up".equals(state)) { page.call("reply", id, 0, state); return; }
+            if (!"up".equals(state)) throw new Down(state);
             try {
-                String[] r = send(method, path, body, key());
-                page.call("reply", id, Integer.parseInt(r[0]), r[1]);
-                return;
+                return send(method, path, body, key());
             } catch (IOException e) {
                 proven = false;
-                if (i > 0 || body != null) { page.call("reply", id, 0, "cut"); return; } // a message is never sent twice
+                if (i > 0 || body != null) throw new Down("cut");
             }
         }
     }
 
-    /** Reads what a running Claude does until it ends: onEvents(run, lines), then onCut(run). One at a time. */
-    void follow(OwnPage page, String run, int after) {
-        HttpURLConnection c;
-        synchronized (following) {
-            if (stream != null) stream.disconnect();
-            stream = null;
-            streamRun = run;
-        }
-        if (run.isEmpty()) return;
+    JSONObject json(String method, String path, JSONObject body) throws IOException, JSONException {
+        String[] r = request(method, path, body == null ? null : body.toString());
+        JSONObject o = new JSONObject(r[1]);
+        if (!"200".equals(r[0])) throw new Refused(o.optString("error", r[1]));
+        return o;
+    }
+
+    /** Gives Claude the app's pages, which it may change. @param fresh what it had begun there goes */
+    void give(JSONObject pages, boolean fresh) throws IOException, JSONException {
+        String text = pages.toString();
+        if (!fresh && text.equals(given)) return;
+        json("POST", "/screens", new JSONObject().put("files", pages).put("fresh", fresh));
+        given = text;
+    }
+
+    /** reply(id, code, text) in the page; code 0 with the state of the line when it is not up. */
+    void ask(OwnPage page, String id, String method, String path, String body) {
         try {
-            if (!"up".equals(connect())) throw new IOException("down");
-            c = to("GET", "/events?run=" + run + "&after=" + after, key(), 150_000);
-            synchronized (following) {
-                if (!run.equals(streamRun)) return;
-                stream = c;
-            }
-            if (c.getResponseCode() != 200) throw new IOException("gone");
-            BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
-            StringBuilder batch = new StringBuilder();
-            for (String l; (l = r.readLine()) != null; ) {
-                if (l.isEmpty()) continue;
-                batch.append(l).append('\n');
-                if (r.ready() && batch.length() < 100_000) continue;
-                page.call("onEvents", run, batch.toString());
-                batch.setLength(0);
-            }
-            throw new IOException("ended");
-        } catch (IOException e) {
-            synchronized (following) {
-                if (!run.equals(streamRun)) return; // replaced by another: not a cut
-                stream = null;
-                streamRun = "";
-            }
-            page.call("onCut", run);
+            if ("/send".equals(path)) give(panel.screens.all(), false);
+            String[] r = request(method, path, body);
+            page.call("reply", id, Integer.parseInt(r[0]), r[1]);
+        } catch (Down e) {
+            page.call("reply", id, 0, e.state);
+        } catch (IOException | JSONException e) {
+            page.call("reply", id, 500, String.valueOf(e.getMessage()));
         }
+    }
+
+    // ---- lines that stay open
+
+    /** One line of what a run does. close() ends it without a cut(). */
+    final class Follow {
+        final String run;
+        private HttpURLConnection c;
+        private boolean closed;
+
+        private Follow(String run) {
+            this.run = run;
+        }
+
+        private synchronized boolean open(HttpURLConnection now) {
+            c = now;
+            return !closed;
+        }
+
+        void close() {
+            HttpURLConnection was;
+            synchronized (this) {
+                closed = true;
+                was = c;
+            }
+            if (was != null) new Thread(was::disconnect).start(); // never on the main thread
+        }
+
+        private void read(int after, Events hearer) {
+            try {
+                String state = connect();
+                if (!"up".equals(state)) throw new Down(state);
+                HttpURLConnection now = to("GET", "/events?run=" + run + "&after=" + after, key(), 150_000);
+                if (!open(now)) return;
+                if (now.getResponseCode() != 200) throw new Down("cut");
+                BufferedReader r = new BufferedReader(new InputStreamReader(now.getInputStream(), StandardCharsets.UTF_8));
+                StringBuilder batch = new StringBuilder();
+                for (String l; (l = r.readLine()) != null; ) {
+                    if (l.isEmpty()) continue;
+                    batch.append(l).append('\n');
+                    if (r.ready() && batch.length() < 100_000) continue; // what is there already goes together
+                    synchronized (this) { if (closed) return; }
+                    hearer.lines(batch.toString());
+                    batch.setLength(0);
+                }
+            } catch (IOException e) {
+                // the same as its end
+            }
+            synchronized (this) { if (closed) return; }
+            hearer.cut();
+        }
+    }
+
+    /** Reads what a run does from event `after` on, until it ends. */
+    Follow follow(String run, int after, Events to) {
+        Follow f = new Follow(run);
+        panel.pool.execute(() -> f.read(after, to));
+        return f;
+    }
+
+    /** The same for the Claude page: onEvents(run, lines), then onCut(run). One at a time; "" ends it. */
+    synchronized void follow(OwnPage page, String run, int after) {
+        if (shown != null) shown.close();
+        shown = run.isEmpty() ? null : follow(run, after, new Events() {
+            @Override public void lines(String lines) { page.call("onEvents", run, lines); }
+            @Override public void cut() { page.call("onCut", run); }
+        });
+    }
+
+    /** Stops what the Claude page is following. */
+    void stop() {
+        String run;
+        synchronized (this) { run = shown == null ? "" : shown.run; }
+        try {
+            if (!run.isEmpty()) json("POST", "/stop", new JSONObject().put("run", run));
+        } catch (IOException | JSONException e) {
+            panel.toast(e.getMessage());
+        }
+    }
+
+    /** Whether the other side is (still) there. */
+    boolean stands() {
+        return proven && Commands.open(PORT);
+    }
+
+    /** What the app is asked to do (Tools), one order a line. */
+    HttpURLConnection orders() throws IOException {
+        return to("GET", "/orders", key(), 300_000);
     }
 
     /** Links to a Claude in another app's Ubuntu, with the code it shows. */
@@ -227,13 +362,18 @@ final class ChatLink {
         return awake != null && awake.isHeld();
     }
 
-    void destroy() {
+    /** The Claude page is gone: what runs goes on without it, and it looks again when it is back. */
+    synchronized void left() {
         busy(false);
-        synchronized (following) {
-            streamRun = "";
-            HttpURLConnection c = stream;
-            stream = null;
-            if (c != null) new Thread(c::disconnect).start(); // not on the main thread
+        if (shown != null) shown.close();
+        shown = null;
+    }
+
+    void destroy() {
+        left();
+        synchronized (this) {
+            if (starts != null) starts.stopWatching();
+            starts = null;
         }
     }
 }

@@ -8,6 +8,7 @@
   chat.py read ID       a chat's text, to read
   chat.py keep          brings the text archive up to date
   chat.py key           makes the key if there is none, and prints where it is
+  chat.py tools         the app's tools for a Claude in a terminal (claude --mcp-config ~/.config/shell-chat/tools.json)
   chat.py link          a code for the Shell app, when Claude lives in another app's Ubuntu (10 minutes, one use);
                         starts the server when it is off
 
@@ -33,8 +34,10 @@ import sys
 import threading
 import time
 import uuid
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 
 HOME = os.path.expanduser("~")
 PORT = int(os.environ.get("SHELL_CHAT_PORT", 8840))
@@ -48,6 +51,17 @@ EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 SPOKEN = ("The person is talking to you by voice and hears your reply read aloud. Answer in a few short, plain "
           "sentences, no lists, tables or code unless asked; say what you did and what matters.")
+
+
+UI = f"{CONF}/ui"        # the working copy of the app's own screens
+APP = ("This chat is shown by Shell, the person's own Android app, which holds everything they use: chats with you, podcasts, lessons, "
+       "files, a terminal, their phone and TV tools. The shell tools let you do things in it. When they ask for something, do the whole job "
+       "yourself with those tools, from the research to the finished thing; do not explain how they could do it, and ask only what you "
+       "cannot decide. What you start goes on when they leave the chat, and they have pause, play and stop for it. The app's own screens "
+       "are files in " + UI + ": to change the app or add a screen, read CLAUDE.md there first, then edit them there; the app shows the "
+       "change when you are done, and they can undo it.")
+DESIGN = ("The person looks at a screen of their app and says what should be different. Do it now, with as few and small edits as it "
+          "takes. End with one short sentence about what they will see.")
 
 
 def private(path, text):
@@ -201,6 +215,8 @@ class Chats:
                 keep[chat] = seen
             for chat, seen in [*keep.items(), *((g["id"], g) for g in TEXTS.gone(keep))]:
                 mine = self.names.get(chat, {})
+                if seen["cwd"] == UI:
+                    continue  # a change of the app: the app keeps its own list of those
                 if mine.get("hidden") or not (seen["first"] or mine.get("name")):
                     continue
                 title = mine.get("name") or " ".join(seen["first"].split())[:80]
@@ -306,13 +322,14 @@ class Texts:
         parts = [a or b for a, b in re.findall(r'"([^"]+)"|([^\s"]+)', words)]
         return " ".join('"' + x.replace('"', "") + '"' + ("" if " " in x else "*") for x in parts if re.search(r"\w", x))
 
-    def find(self, words, limit=80):
+    def find(self, words, limit=80, chat=None):
         q = self.question(words)
         if not q:
             return []
         with self.lock:
             rows = self.db.execute("""SELECT said.id, chat, who, at, snippet(words, 0, char(2), char(3), ' … ', 22) FROM words
-                JOIN said ON said.id = words.rowid WHERE words MATCH ? ORDER BY rank LIMIT ?""", (q, limit)).fetchall()
+                JOIN said ON said.id = words.rowid WHERE words MATCH ? AND (? IS NULL OR chat = ?)
+                ORDER BY rank LIMIT ?""", (q, chat, chat, limit)).fetchall()
         titles = {c["id"]: c for c in CHATS.all()}
         return [{"at": i, "chat": c, "title": titles[c]["title"], "who": w, "when": t, "text": " ".join(x.split())}
                 for i, c, w, t, x in rows if c in titles]
@@ -339,6 +356,232 @@ class Texts:
         return [{"id": c, "when": t, "first": f, "last": e, "cwd": d} for c, t, f, e, d in rows if c not in there]
 
 
+class Screens:
+    """The app's screens, for Claude to change: the app puts them here, and takes back what is different after a turn."""
+    NAME = re.compile(r"[\w-]{1,60}\.(html|css|js|json|svg)")
+
+    def __init__(self):
+        self.lock, self.given = threading.RLock(), {}
+
+    def put(self, files, fresh=False):
+        files = {n: t for n, t in files.items() if self.NAME.fullmatch(n) and isinstance(t, str)}
+        with self.lock:
+            if not fresh and (files == self.given and all(os.path.exists(f"{UI}/{n}") for n in files) or
+                              self.changed() and any(r.busy for r in list(RUNS.values()))):
+                return  # Claude is not finished with what it changes there
+            os.makedirs(UI, mode=0o700, exist_ok=True)
+            for n in os.listdir(UI):
+                if self.NAME.fullmatch(n) and n not in files:
+                    os.unlink(f"{UI}/{n}")
+            for n, t in files.items():
+                private(f"{UI}/{n}", t)
+            guide = os.path.join(os.path.dirname(os.path.realpath(__file__)), "ui-guide.md")
+            private(f"{UI}/CLAUDE.md", open(guide).read())
+            self.given = files
+
+    def changed(self):
+        """{name: text} of new and changed files; the app has all the others."""
+        out = {}
+        with self.lock:
+            if not self.given:
+                return out
+            for n in sorted(os.listdir(UI)):
+                if self.NAME.fullmatch(n) and os.path.isfile(f"{UI}/{n}") and os.path.getsize(f"{UI}/{n}") < 3_000_000:
+                    t = open(f"{UI}/{n}", encoding="utf-8", errors="replace").read()
+                    if t != self.given.get(n):
+                        out[n] = t
+        return out
+
+    @staticmethod
+    def holds(path):
+        return isinstance(path, str) and os.path.realpath(path).startswith(os.path.realpath(UI) + "/")
+
+
+# ---- what Claude can do in the app: tools the app carries out
+
+def _tool(name, says, need="", /, **props):
+    return {"name": name, "description": says, "inputSchema": {"type": "object", "properties": props, "required": need.split()}}
+
+
+_text = lambda says="": {"type": "string", **({"description": says} if says else {})}  # noqa: E731
+_one = lambda *of: {"type": "string", "enum": list(of)}  # noqa: E731
+SCRIPT = ("Every spoken line starts with its speaker (%s) and nothing else; a part begins with '## Title'; [pause 2] waits 2 seconds. It is "
+          "heard, not read: short natural sentences, numbers and symbols as they are said, no lists, links or emoji.")
+STYLES = ("podcast", "interview", "lecture", "audiobook", "story", "news")
+QUICK = ("make_podcast", "make_lesson", "podcasts", "player", "open", "show", "phone")  # what needs no yes each time
+TOOLS = [
+    _tool("make_podcast", "Makes an episode in the app's Podcasts: you write it, the phone reads it in several natural voices, and the person can "
+          "listen after a few seconds. Asked for a podcast, do all of it: look facts up on the web when the topic needs it, write the whole "
+          "script, call this. Not said how long: 10 minutes (150 words are a minute). The script: " + SCRIPT % "HOST: and GUEST:; NARRATOR: "
+          "for one voice" + " Longer than 25 minutes: write it to a file part by part and give the file.", "title",
+          title=_text(), style=_one(*STYLES), script=_text(), file=_text("instead of script"),
+          get_voices={"type": "boolean", "description": "the person agreed to download the voices"}),
+    _tool("make_lesson", "Makes a lesson for the app's Learn: an episode with a quiz that is asked by voice while they drive. Teach three or four "
+          "ideas with stories and memory hooks, let HOST ask the listener to guess before [pause 3], end with a recap. 12 minutes if not said. "
+          "The script: " + SCRIPT % "HOST: and EXPERT:", "subject title script quiz", subject=_text("the course it belongs to"), title=_text(), script=_text(),
+          quiz={"type": "array", "description": "6 questions about understanding, clear by ear", "items": {"type": "object", "required": ["q", "options", "answer", "why"], "properties": {
+              "q": _text(), "options": {"type": "array", "items": _text(), "description": "2 or 3, short"},
+              "answer": {"type": "integer", "description": "the right option, counted from 0"}, "why": _text()}}}, next=_text("title of the best next lesson")),
+    _tool("podcasts", "What is in Podcasts and Learn, with paths, and what is being made or played right now."),
+    _tool("player", "Plays, pauses, stops or skips sound: an episode by its title or any sound file by its path; without either, what is on now. "
+          "make_pause, make_go and make_stop are for the episode that is being made.", "do",
+          do=_one("play", "pause", "stop", "skip", "make_pause", "make_go", "make_stop"), what=_text("title or path"), seconds={"type": "number", "description": "skip: this far on, or back when negative"}),
+    _tool("open", "Opens a part of the app for the person, as if they tapped its icon: Podcasts, Learn, Listen, Glasses, Copilot, Japanese, Files, "
+          "Terminal, Linux, Phone on TV, TV remote, Litter Box, Browse, Studio, Photos, Vocab game, or one they made.", "name", name=_text()),
+    _tool("show", "Shows a file to the person in the app's viewer: video, picture, sound, PDF, text, table or web page. When the app cannot reach "
+          "it, copy it to /sdcard/Download and show that.", "path", path=_text()),
+    _tool("phone", "Does something on the phone. app: opens the app named value. maps: directions to value. timer: minutes, label. alarm: value HH:MM, label. "
+          "event: label, value 'YYYY-MM-DD HH:MM', minutes; the calendar opens filled in. call: number in value; the dialler opens. text: number "
+          "in label, message in value; the person sends it. media: value play, pause, next or previous, for whatever plays. volume: value 0-100. "
+          "light: value on or off. say: speaks value aloud. status: battery, network, time, free space.", "do",
+          do=_one("app", "maps", "timer", "alarm", "event", "call", "text", "media", "volume", "light", "say", "status"), value=_text(), label=_text(), minutes={"type": "number"}),
+    _tool("open_web", "Opens a web page for the person.", "url", url=_text()),
+    _tool("terminal", "Runs a command in a terminal tab the person sees: for what is long, interactive or needs their login. For the rest use Bash.",
+          "name command", name=_text("of the tab"), command=_text()),
+    _tool("phone_look", "A picture of what is on the phone's screen now, and the texts and buttons on it with their places. Works in every app, once "
+          "Phone control is linked (Home, More)."),
+    _tool("phone_touch", "Uses the phone's screen like a finger, in any app: look first, then tap, swipe, type or press a key, and look again. Never "
+          "buy, send, delete or sign in with it unless the person asked for exactly that.", "do",
+          do=_one("tap", "hold", "swipe", "type", "key"), x={"type": "integer"}, y={"type": "integer"}, x2={"type": "integer"}, y2={"type": "integer"},
+          text=_text("what to type, or the key: back, home, enter, recents")),
+]
+
+
+def prepared(name, a):
+    """What the app gets: scripts whole and checked, so the app only has to put them in their place."""
+    a = {k: v for k, v in a.items() if v is not None}
+    if name not in ("make_podcast", "make_lesson"):
+        return a
+    if a.get("get_voices") and not a.get("script") and not a.get("file"):
+        return a
+    script = open(os.path.expanduser(a["file"]), encoding="utf-8").read() if a.get("file") else str(a.get("script") or "")
+    script = re.sub(r"\A\s*---\n.*?\n---\n", "", script.replace("\r\n", "\n"), flags=re.S).strip()
+    words = len(re.findall(r"\w+", re.sub(r"(?m)^\s*(#+.*|\[.*\]|[A-Z][A-Z0-9 -]{1,18}:)", "", script)))
+    if words < 40:
+        raise ValueError("The script is empty or almost empty. Write all of it.")
+    title = " ".join(str(a["title"]).split())[:120]
+    style = a.get("style") if a.get("style") in STYLES else "podcast"
+    out = {"title": title, "script": f"---\ntitle: {title}\nstyle: {style}\n---\n{script}\n", "minutes": max(1, round(words / 150)),
+           "get_voices": bool(a.get("get_voices"))}
+    if name == "make_lesson":
+        quiz = []
+        for q in a["quiz"]:
+            o = [str(x).strip() for x in q["options"]]
+            if not 2 <= len(o) <= 3 or not 0 <= int(q["answer"]) < len(o):
+                raise ValueError(f"This question needs 2 or 3 options and an answer that is one of them, counted from 0: {q['q']}")
+            quiz.append({"q": str(q["q"]), "options": o, "answer": int(q["answer"]), "why": str(q.get("why") or "")})
+        if len(quiz) < 3:
+            raise ValueError("Give at least 3 questions; 6 is best.")
+        out |= {"subject": " ".join(str(a["subject"]).split())[:80], "quiz": quiz, "next": str(a.get("next") or "")}
+    return out
+
+
+class Line:
+    """The app, while it is open: it gets the orders of the tools and says what came of them."""
+
+    def __init__(self):
+        self.cond, self.orders, self.back, self.turn, self.here = threading.Condition(), deque(), {}, 0, False
+
+    def order(self, name, args, wait=60):
+        o = {"id": secrets.token_hex(6), "name": name, "args": args}
+        with self.cond:
+            if not self.cond.wait_for(lambda: self.here, 5):
+                return {"ok": False, "text": "Shell is not open right now, so this did not happen. Ask the person to open it, then try again."}
+            self.orders.append(o)
+            self.cond.notify_all()
+            if not self.cond.wait_for(lambda: o["id"] in self.back, wait):
+                self.back[o["id"]] = None  # too late now
+                return {"ok": False, "text": "The app did not answer. Look (podcasts, phone_look) before you try again: it may have happened."}
+            return self.back.pop(o["id"])
+
+    def did(self, b):
+        with self.cond:
+            if b.get("id") in self.back:
+                del self.back[b["id"]]  # nobody waits for it any more
+            else:
+                self.back[b.get("id")] = b
+                self.cond.notify_all()
+
+    def serve(self, write):
+        with self.cond:
+            self.turn += 1
+            mine, self.here = self.turn, True
+            self.cond.notify_all()
+        try:
+            while True:
+                with self.cond:
+                    self.cond.wait_for(lambda: self.orders or self.turn != mine, 240)
+                    if self.turn != mine:
+                        return  # the app opened a new line
+                    new = [self.orders.popleft() for _ in range(len(self.orders))]
+                write("".join(json.dumps(o, ensure_ascii=False) + "\n" for o in new) or "\n")
+        finally:
+            with self.cond:
+                if self.turn == mine:
+                    self.here = False
+
+
+def rpc(d):
+    """One message of the Model Context Protocol, which is how Claude Code finds and uses the tools."""
+    how, i, p = d.get("method"), d.get("id"), d.get("params") or {}
+    if i is None:
+        return None
+    if how == "initialize":
+        r = {"protocolVersion": p.get("protocolVersion") or "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "shell", "version": "1"}}
+    elif how == "tools/list":
+        r = {"tools": TOOLS}
+    elif how == "ping":
+        r = {}
+    elif how == "tools/call" and any(t["name"] == p.get("name") for t in TOOLS):
+        try:
+            got = LINE.order(p["name"], prepared(p["name"], p.get("arguments") or {}))
+        except (ValueError, KeyError, TypeError, OSError) as e:
+            got = {"ok": False, "text": f"{type(e).__name__}: {e}" if not isinstance(e, ValueError) else str(e)}
+        content = [{"type": "text", "text": str(got.get("text") or "Done.")}]
+        if got.get("picture"):
+            content.append({"type": "image", "data": got["picture"], "mimeType": "image/jpeg"})
+        r = {"content": content, "isError": not got.get("ok")}
+    else:
+        return {"jsonrpc": "2.0", "id": i, "error": {"code": -32601, "message": f"no {how}"}}
+    return {"jsonrpc": "2.0", "id": i, "result": r}
+
+
+def tools_files():
+    """Where Claude Code finds the tools: chats ask this server, a Claude in a terminal starts `chat.py tools`."""
+    private(f"{CONF}/chat-tools.json", json.dumps({"mcpServers": {"shell": {"type": "http", "url": f"http://127.0.0.1:{PORT}/mcp", "headers": {"X-Key": KEY}}}}))
+    private(f"{CONF}/tools.json", json.dumps({"mcpServers": {"shell": {"command": sys.executable, "args": ["-I", os.path.realpath(__file__), "tools"]}}}))
+
+
+def start_server(*more):
+    subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), "serve", *more], cwd=HOME, start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def tools_stdio():
+    """The same tools for a Claude in a terminal: each message goes on to the server, which is started when it is off."""
+    k = key()
+    for raw in sys.stdin:
+        d = parsed(raw.encode())
+        if not d:
+            continue
+        for again in range(2):
+            try:
+                with urlopen(Request(f"http://127.0.0.1:{PORT}/mcp", raw.encode(), {"X-Key": k, "Content-Type": "application/json"}), timeout=90) as r:
+                    out = r.read().decode()
+                break
+            except OSError as e:
+                out = json.dumps({"jsonrpc": "2.0", "id": d.get("id"), "error": {"code": -32000, "message": str(e)}}) if d.get("id") is not None else ""
+                if not again and getattr(e, "code", None) is None:
+                    start_server()
+                    for _ in range(40):
+                        time.sleep(.25)
+                        with socket.socket() as t:
+                            if not t.connect_ex(("127.0.0.1", PORT)):
+                                break
+        if out.strip():
+            print(out.strip(), flush=True)
+
+
 # ---- how a step is told
 
 def about(name, i):
@@ -348,7 +591,14 @@ def about(name, i):
          "Write": lambda: "Wrote " + base(i.get("file_path", "")), "Edit": lambda: "Edited " + base(i.get("file_path", "")),
          "WebSearch": lambda: "Searched: " + str(i.get("query", "")), "WebFetch": lambda: "Opened " + str(i.get("url", "")),
          "Agent": lambda: "Helper: " + str(i.get("description", "")), "Task": lambda: "Helper: " + str(i.get("description", "")),
-         "Skill": lambda: "Skill: " + str(i.get("skill", "")), "AskUserQuestion": lambda: "Asked you"}.get(name)
+         "Skill": lambda: "Skill: " + str(i.get("skill", "")), "AskUserQuestion": lambda: "Asked you",
+         "mcp__shell__make_podcast": lambda: "Podcast: " + str(i.get("title", "")), "mcp__shell__make_lesson": lambda: "Lesson: " + str(i.get("title", "")),
+         "mcp__shell__podcasts": lambda: "Looked at your podcasts", "mcp__shell__player": lambda: f"Player: {i.get('do', '')} {i.get('what') or ''}".replace("_", " "),
+         "mcp__shell__open": lambda: "Opened " + str(i.get("name", "")), "mcp__shell__show": lambda: "Showed " + base(i.get("path", "")),
+         "mcp__shell__open_web": lambda: "Opened " + str(i.get("url", "")), "mcp__shell__terminal": lambda: "Terminal: " + str(i.get("name", "")),
+         "mcp__shell__phone": lambda: "Phone: " + " ".join(str(i[k]) for k in ("do", "value", "label", "minutes") if i.get(k) not in (None, "")),
+         "mcp__shell__phone_look": lambda: "Looked at the phone's screen",
+         "mcp__shell__phone_touch": lambda: "On the phone: " + " ".join(str(i[k]) for k in ("do", "text", "x", "y") if i.get(k) not in (None, ""))}.get(name)
     text = v() if v else re.sub(r"^mcp__(.+?)__", lambda m: m[1].replace("_", " ") + ": ", name).replace("_", " ")
     return " ".join(str(text).split())[:160] or name
 
@@ -363,6 +613,8 @@ def detail(name, i):
         return f"{i.get('file_path', '')}\n{cut(i.get('old_string', ''), '- ')}\n{cut(i.get('new_string', ''), '+ ')}"[:8000]
     if name == "Write":
         return f"{i.get('file_path', '')}\n{str(i.get('content', ''))[:6000]}"
+    if i.get("script") and name.startswith("mcp__shell__make_"):
+        return str(i["script"])[:12000]
     return json.dumps(i, indent=1, ensure_ascii=False)[:4000]
 
 
@@ -409,12 +661,18 @@ class Run:
         self.busy, self.used, self.streamed = False, time.time(), False
         self.tasks = 0                       # what it still runs in the background
         self.turn = self.yous = 0            # the event the turn began with, and the messages sent in it
+        self.writes, self.long, self.told = "", 0, 0  # the tool whose input is being written, and how much of it
         cmd = [shutil.which("claude", path=f"{HOME}/.local/bin:/usr/local/bin:" + os.environ.get("PATH", "")) or "claude", "-p",
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--permission-mode", opts["mode"]]
         cmd += ["--model", opts["model"]] if opts["model"] else []
         cmd += ["--effort", opts["effort"]] if opts["effort"] else []
-        cmd += ["--append-system-prompt", SPOKEN] if opts["voice"] else []
+        cmd += ["--append-system-prompt", "\n\n".join(x for x, on in ((APP, not opts["design"]), (DESIGN, opts["design"]), (SPOKEN, opts["voice"])) if on)]
+        if opts["design"]:  # a change of the app's screens needs no commands and no internet, so that Claude has neither
+            cmd += ["--tools", "Read,Edit,Write,AskUserQuestion", "--strict-mcp-config", "--disable-slash-commands"]
+        else:
+            cmd += ["--mcp-config", f"{CONF}/chat-tools.json", "--allowedTools", ",".join(f"mcp__shell__{t}" for t in QUICK)]
+            cmd += ["--add-dir", UI] if os.path.isdir(UI) else []
         cmd += ["--resume", chat] if opts["resume"] else ["--session-id", chat]
         if opts["fork"]:
             self.chat = str(uuid.uuid4())
@@ -523,10 +781,16 @@ class Run:
                     self.tell(t="busy")
             elif e["type"] == "content_block_start":
                 kind = e["content_block"]["type"]
-                self.tell(t="block", kind=kind)
+                self.writes, self.long, self.told = e["content_block"].get("name") or "", 0, 0
+                self.tell(t="block", kind=kind, name=self.writes)
             elif e["type"] == "content_block_delta" and e["delta"].get("type") == "text_delta":
                 self.streamed = True
                 self.tell(t="text", d=e["delta"]["text"])
+            elif e["type"] == "content_block_delta" and e["delta"].get("type") == "input_json_delta":
+                self.long += len(e["delta"].get("partial_json") or "")
+                if self.long - self.told > 700:
+                    self.told = self.long
+                    self.tell(t="writing", name=self.writes, long=self.long)
         elif t == "assistant":
             for c in d["message"].get("content") or []:
                 if c["type"] == "tool_use":
@@ -543,6 +807,14 @@ class Run:
             r = d["request"]
             with self.cond:
                 self.asks[d["request_id"]] = r
+            path = str((r.get("input") or {}).get("file_path") or "")
+            # In a change of the app all of the working copy is Claude's to edit. In a chat, which may have read things from the
+            # internet, only what can do nothing (looks); a page can run commands, so for those the person is asked as for any file.
+            files = SCREENS.holds(path) and (r["tool_name"] == "Read" or r["tool_name"] in ("Edit", "Write") and
+                                             (self.opts["design"] or path.endswith((".css", ".svg", "/look.json"))))
+            if files or self.opts["design"] and r["tool_name"] != "AskUserQuestion":
+                self.answer(d["request_id"], files, why="Only the files of the app's screens can be changed here.")
+                return
             self.tell(t="ask", rid=d["request_id"], id=r.get("tool_use_id"), name=r["tool_name"], about=about(r["tool_name"], r.get("input")),
                       detail=detail(r["tool_name"], r.get("input")), always=bool(r.get("permission_suggestions")),
                       questions=(r.get("input") or {}).get("questions") if r["tool_name"] == "AskUserQuestion" else None)
@@ -558,12 +830,12 @@ class Run:
             self.busy, self.used = False, time.time()
             bad = d.get("is_error") or d.get("subtype") != "success"
             stopped = d.get("subtype") == "error_during_execution"
-            self.tell(t="end", ok=not bad, ms=d.get("duration_ms"), stopped=stopped,
+            self.tell(t="end", ok=not bad, ms=d.get("duration_ms"), stopped=stopped, screens=bool(SCREENS.changed()),
                       error=None if not bad or stopped else str(d.get("result") or d.get("subtype")))
             WAKE.set()  # the archive takes in what was said
 
 
-CHATS, TEXTS, RUNS, LIMITS, RUN_LOCK = Chats(), Texts(), {}, {}, threading.Lock()
+CHATS, TEXTS, SCREENS, LINE, RUNS, LIMITS, RUN_LOCK = Chats(), Texts(), Screens(), Line(), {}, {}, threading.Lock()
 
 
 def send(b):
@@ -576,7 +848,9 @@ def send(b):
     if chat and not path and chat not in RUNS:
         return 404, {"error": "that chat is not here any more"}
     opts = {"mode": b.get("mode") if b.get("mode") in MODES else "default", "model": b.get("model") if b.get("model") in MODELS else "",
-            "effort": b.get("effort") if b.get("effort") in EFFORTS else "", "voice": bool(b.get("voice"))}
+            "effort": b.get("effort") if b.get("effort") in EFFORTS else "", "voice": bool(b.get("voice")), "design": bool(b.get("design"))}
+    if opts["design"]:
+        opts["mode"], b["cwd"] = "default", UI
     with RUN_LOCK:
         run = RUNS.get(chat)
         if run and run.alive() and (run.busy or all(run.opts[k] == v for k, v in opts.items())):
@@ -669,9 +943,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"ok": True, "limits": LIMITS, "running": {c: r.id for c, r in RUNS.items() if r.alive() and r.busy}})
         if u.path == "/chats":
             return self.reply(200, CHATS.all(q.get("q", "")))
+        if u.path == "/screens":
+            return self.reply(200, SCREENS.changed())
         if u.path == "/find":
             TEXTS.keep_all()  # only what is new
-            return self.reply(200, TEXTS.find(q.get("q", "")))
+            return self.reply(200, TEXTS.find(q.get("q", ""), chat=q.get("chat")))
         if u.path == "/text":
             return self.reply(200, TEXTS.read(q.get("id"), num("around"), num("before"), num("after")))
         if u.path == "/chat":
@@ -681,18 +957,32 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(404, {"error": "that chat is not here any more"})
             live = {"run": r.id, "turn": r.turn, "yous": r.yous} if r and r.alive() and r.busy else {"run": None}
             return self.reply(200, {**(got or {"items": [], "before": 0}), **live})
+        if u.path == "/orders":
+            return self.stream(LINE.serve)
         if u.path == "/events":
             run = next((r for r in list(RUNS.values()) if r.id == q.get("run")), None)
             return self.follow(run, num("after") or 0) if run else self.reply(404, {"error": "gone"})
         self.reply(404, {"error": "?"})
 
-    def follow(self, run, n):
+    def stream(self, source):
+        """Lines for as long as there are any: source gets the function that writes them."""
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.send_header("Connection", "close")
         self.end_headers()
+
+        def write(text):
+            self.wfile.write(text.encode())
+            self.wfile.flush()
         try:
+            write("\n")
+            source(write)
+        except OSError:
+            return
+
+    def follow(self, run, n):
+        def events(write, n=n):
             while True:
                 with run.cond:
                     if n >= run.first + len(run.events):
@@ -703,12 +993,10 @@ class Handler(BaseHTTPRequestHandler):
                     if new:
                         new[-1]["sent"] = True
                         n = run.first + len(run.events)
-                self.wfile.write("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in new).encode() or b"\n")
-                self.wfile.flush()
+                write("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in new) or "\n")
                 if new and new[-1]["t"] == "gone":
                     return
-        except OSError:
-            return
+        self.stream(events)
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
@@ -724,12 +1012,25 @@ class Handler(BaseHTTPRequestHandler):
         if b is None:
             return self.reply(400, {"error": "not JSON"})
         run = next((r for r in list(RUNS.values()) if r.id == b.get("run")), None)
+        if self.path == "/mcp":
+            r = rpc(b)
+            if r:
+                return self.reply(200, r)
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        if self.path == "/did":
+            LINE.did(b)
+            return self.reply(200, {"ok": True})
         if self.path == "/send":
             return self.reply(*send(b))
         if self.path == "/answer" and run:
             return self.reply(200, {"ok": run.answer(b.get("rid"), bool(b.get("allow")), bool(b.get("always")), b.get("answers"))})
         if self.path == "/stop" and run:
             run.stop()
+            return self.reply(200, {"ok": True})
+        if self.path == "/screens" and isinstance(b.get("files"), dict):
+            SCREENS.put(b["files"], bool(b.get("fresh")))
             return self.reply(200, {"ok": True})
         if self.path == "/close":  # before the same chat opens in a terminal
             with RUN_LOCK:
@@ -752,6 +1053,7 @@ if __name__ == "__main__":
         except OSError:
             sys.exit(f"port {PORT} is taken (already running?)")
         server.daemon_threads = True
+        tools_files()
         threading.Thread(target=tidy, args=(server, "--stay" in sys.argv), daemon=True).start()
         try:
             server.serve_forever()
@@ -787,9 +1089,10 @@ if __name__ == "__main__":
         c = Pairing.new()
         with socket.socket() as t:
             if t.connect_ex(("127.0.0.1", PORT)):
-                subprocess.Popen([sys.executable, "-I", os.path.realpath(__file__), "serve", "--stay"], cwd=HOME, start_new_session=True,
-                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                start_server("--stay")
         print(f"Type this in Shell: {c[:3]} {c[3:]}   (10 minutes, one use)")
+    elif what == "tools":
+        tools_stdio()
     elif what == "key":
         key()
         print(f"{CONF}/key")

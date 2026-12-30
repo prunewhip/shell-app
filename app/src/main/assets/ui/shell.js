@@ -1,22 +1,25 @@
-// What every page of the app shares. A page is one HTML file that loads shell.css and this; it can be in ~/ui too.
+// What every page of the app shares. A page is one HTML file that loads shell.css and this.
 //   call('list', path)       a method of window.Android (Bridge.java) that answers: a promise of text
 //   A.show('files.html', m)  one that does not
 //   page.on = {shown, ready, sessions, hidden, behind}   what the app tells the page
-const A = window.Android, $ = s => document.querySelector(s)
-const mk = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k.filter(x => x != null)); return e }
+// A changed page is first tried out of sight (#test, OwnPage.test): it may look, and do nothing
+const A = location.hash == '#test' ? new Proxy({}, { get: (_, k) => (...a) => ['state', 'read', 'original', 'now', 'sessions'].includes(k) ? Android[k](...a) : '' }) : window.Android, $ = s => document.querySelector(s)
+const mk = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k.filter(x => x != null && x !== false)); return e }
 const waiting = {}; let asked = 0
 const call = (name, ...a) => new Promise((ok, no) => { const id = 'r' + ++asked; waiting[id] = [ok, no]; A[name](id, ...a) })
 window.reply = (id, code, text) => { const w = waiting[id]; delete waiting[id]; if (w) code >= 200 && code < 300 ? w[0](text) : w[1]({ code, text }) }
 const page = { on: {} }
-window.onShell = what => page.on[what] && page.on[what]()
+window.onShell = what => { if (what == 'now') return now.draw(); if (what == 'shown') { look(); now.draw(); document.body.animate([{ opacity: .35, transform: 'translateY(9px)' }, { opacity: 1, transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.2,.85,.25,1)' }) } if (what == 'hidden' || what == 'behind') { ears.off(); now.rest() } page.on[what] && page.on[what]() }
 const kept = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d } catch { return d } }, keep = (k, v) => { localStorage[k] = JSON.stringify(v) }
+const state = () => JSON.parse(A.state())
 const mine = (f, d) => { try { return JSON.parse(A.read(f)) || d } catch { return d } }
 
 // ---- drawings (24x24 lines)
 const G = {
-  menu: 'M4 7h16M4 12h11M4 17h16', pen: 'M12 20H5V6h8M9.500 14.500l1-3.500L18 3.500l2.500 2.500-7.500 7.500Z', plus: 'M12 5v14M5 12h14', x: 'm6 6 12 12M18 6 6 18', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', back: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', stop: 'M7 7h10v10H7Z', dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  menu: 'M4 7h16M4 12h11M4 17h16', pen: 'M12 20H5V6h8M9.500 14.500l1-3.500L18 3.500l2.500 2.500-7.500 7.500Z', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'm6 6 12 12M18 6 6 18', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', back: 'm15 5-7 7 7 7', next: 'm9 5 7 7-7 7', stop: 'M7 7h10v10H7Z', dots: 'M5 12h.01M12 12h.01M19 12h.01',
   mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21', wave: 'M4 10v4M8 7v10M12 4v16M16 8v8M20 10.500v3', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4', copy: 'M9 9h11v11H9ZM5 15H4V4h11v1', say: 'M4 9.500v5h4l5 4v-13l-5 4ZM16.500 9a4.500 4.500 0 0 1 0 6', pin: 'M9 4h6l-1 6 3 3H7l3-3ZM12 13v7', share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7', ok: 'm5 12.500 4.500 4.500L19 7.500', edit: 'M4 20h4L19 9l-4-4L4 16Z', eye: 'M2.500 12C6 6.500 18 6.500 21.500 12 18 17.500 6 17.500 2.500 12ZM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5Z', play: 'M8 5v14l11-7Z', doc: 'M6 3h8l4 4v14H6ZM14 3v4h4', zip: 'M6 3h12v18H6ZM12 3v3M12 8v2M12 12v5',
   term: 'm5 7 5 5-5 5M12.500 17.500H19', glasses: 'M3 10h18M5 10v3a3.500 3.500 0 0 0 7 0 3.500 3.500 0 0 0 7 0v-3', ear: 'M12 3v18M8 7v10M16 7v10M4 10v4M20 10v4', pod: 'M12 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM10.500 17h3l-.6 4h-1.800ZM6.500 16.500a7.500 7.500 0 1 1 11 0',
+  pause: 'M8.500 5.500v13M15.500 5.500v13', back15: 'M4.500 12a7.500 7.500 0 1 0 2.600-5.700M4.500 3.500V8H9M10 10.500v5M13.500 15.200c2 .8 3-.4 3-1.500 0-1.300-1.500-1.900-2.800-1.200l.3-2h2.200', on30: 'M19.500 12a7.500 7.500 0 1 1-2.600-5.700M19.500 3.500V8H15M8.300 10.700c1.600-.8 2.700.2 2.300 1.300-.2.600-.8.900-1.500.9.900 0 1.700.4 1.700 1.300 0 1.300-1.500 1.700-2.700 1M14.800 10.300c-1.100 0-1.600 1.200-1.600 2.600s.5 2.600 1.600 2.600 1.600-1.200 1.600-2.600-.5-2.600-1.600-2.600Z', wand: 'm4 20 10.500-10.500M12.500 7.500l4 4M17 3v4M15 5h4M7 4v3M5.500 5.500h3M19.500 13.500v3M18 15h3', undo: 'M9 5 4.500 9.500 9 14M5 9.500h9a5 5 0 0 1 0 10h-3',
   learn: 'm2.500 9 9.500-5 9.500 5-9.500 5ZM6.500 11.500V16c3 2.700 8 2.700 11 0v-4.500', chat: 'M4 5h16v11H11l-5 4v-4H4Z', music: 'M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0ZM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0Z',
   tv: 'M3 6h18v11H3ZM8.500 20.500h7', cast: 'M7 3h10v18H7ZM11 18h2', remote: 'M8 3h8v18H8ZM12 7h.01M11 11h.01M13 11h.01M11 14h.01M13 14h.01', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c5 5.500 5 12.500 0 18-5-5.500-5-12.500 0-18Z',
   cat: 'M5 20V6l4 3h6l4-3v14ZM9.500 14h.01M14.500 14h.01M11 17h2', speaker: 'M4 9.500v5h4l5 4v-13l-5 4ZM16.500 9a4.500 4.500 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11', screen: 'M3 5h18v12H3ZM12 17v3M8 20h8M7 9l2.500 2L7 13',
@@ -29,19 +32,131 @@ const ib = (g, says, f, cls = '') => mk('button', { className: 'ib ' + cls, inne
 
 // ---- sheets
 document.body.append(mk('div', { id: 'shade', onclick: () => shut() }), mk('div', { id: 'sheet', role: 'dialog' }))
-const shut = () => document.body.classList.remove('up')
-const sheet = (...k) => { $('#sheet').replaceChildren(...k.filter(Boolean)); $('#sheet').scrollTop = 0; document.body.classList.add('up') }
-const head = t => mk('h3', { textContent: t }), card = (...k) => mk('div', { className: 'card' }, ...k)
+const shut = () => { ears.off(); document.body.classList.remove('up'); page.sheet = '' }
+const sheet = (...k) => { page.sheet = ''; $('#sheet').replaceChildren(...k.filter(Boolean)); $('#sheet').scrollTop = 0; document.body.classList.add('up') }
+const head = t => mk('h3', { textContent: t }), card = (...k) => mk('div', { className: 'card' }, ...k), cap = t => mk('h2', { className: 'cap', textContent: t })
 const row = (t, f, o = {}) => mk('button', { className: 'row ' + (o.cls || ''), onclick: f }, o.g ? glyph(o.g) : null, mk('span', {}, t, o.sub ? mk('small', { textContent: o.sub }) : ''), o.end ? mk('em', { textContent: o.end, className: o.good ? 'ok' : '' }) : null)
-const note = (h, t, ...more) => sheet(head(h), mk('p', { className: 't', textContent: t }), ...more, more.length ? null : mk('button', { className: 'big', textContent: 'OK', onclick: shut }))
-const sure = (h, t, yes, f) => note(h, t, mk('button', { className: 'big', textContent: yes, style: 'margin-bottom:10px', onclick: () => { shut(); f() } }), mk('button', { className: 'big soft', textContent: 'Cancel', onclick: shut }))
-const typed = (h, value, label, f) => { const i = mk('input', { value }); sheet(head(h), card(mk('label', {}, label, i)), mk('button', { className: 'big', textContent: 'Save', onclick: () => { shut(); f(i.value.trim()) } })); i.focus() }
-const wrong = e => note('That did not work', String(e && e.text || e && e.message || e).trim().slice(-900) || 'No reason was given.')
+const big = (t, f, cls = '') => mk('button', { className: 'big ' + cls, textContent: t, onclick: f })
+const chips = (all, now, f, cls = '') => { const w = mk('div', { className: 'chips ' + cls }); for (const [v, t] of all) w.append(mk('button', { textContent: t, className: v === now ? 'on' : '', onclick: e => { w.querySelectorAll('.on').forEach(x => x.classList.remove('on')); e.target.classList.add('on'); f(v) } })); return w }
+const note = (h, t, ...more) => sheet(head(h), mk('p', { className: 't', textContent: t }), ...more, more.length ? null : big('OK', shut))
+const sure = (h, t, yes, f) => note(h, t, mk('div', { className: 'two' }, big('Cancel', shut, 'soft'), big(yes, () => { shut(); f() })))
+const typed = (h, value, label, f) => { const i = mk('input', { value }); sheet(head(h), card(mk('label', {}, label, i)), big('Save', () => { shut(); f(i.value.trim()) })); i.focus() }
+const wrong = e => { let t = String(e && e.text || e && e.message || e).trim(); try { t = JSON.parse(t).error || t } catch { } note('That did not work', t.slice(-900) || 'No reason was given.') }
 
-// ---- dark or light: "auto" follows the phone
-const theme = () => { const t = mine('look.json', {}).theme || 'dark', l = t == 'light' || t == 'auto' && matchMedia('(prefers-color-scheme:light)').matches; document.documentElement.classList.toggle('light', l); return l }
-const paintBars = (v = '--bg') => A && A.look(getComputedStyle(document.documentElement).getPropertyValue(v).trim(), theme())
-theme()
+// ---- speaking instead of typing: what is said goes into a field; then() runs when it is all there
+const voice = () => ({ voice: '', rate: 1, online: false, ...mine('voice.json', {}) }), setVoice = o => A.write('voice.json', JSON.stringify({ ...voice(), ...o }))
+const ears = {
+  el: null,
+  start(el, btn, then) { if (this.el) return this.off(); Object.assign(this, { el, btn, then, base: el.value.trim() }); btn.classList.add('hears'); A.listen(voice().online) },
+  off() { if (!this.el) return; this.btn.classList.remove('hears'); this.el = null; A.enough(); setTimeout(() => this.el || A.hush(), 600) },
+  put(t) { this.el.value = (this.base ? this.base + ' ' : '') + t; this.el.dispatchEvent(new Event('input')); this.el.scrollTop = 1e6 },
+  heard(what, d) {
+    if (!this.el) return
+    if (what == 'partial') this.put(d)
+    else if (what == 'final') { this.put(d); this.base = this.el.value; if (this.then) { const f = this.then; this.off(); f() } else A.listen(voice().online) }
+    else if (what == 'quiet') this.off(); else if (what == 'failed') { this.off(); note('No voice', d) } else if (what == 'pack') { this.off(); pack(d) }
+  }
+}
+window.onVoice = (what, d) => page.voice && page.voice(what, d) || ears.heard(what, d)
+const pack = why => note('Speech on this phone', why == 'missing' ? 'Android can understand you without the internet once it has its speech pack. It gets it only if you want it.' : 'This phone cannot do it without the internet. Google’s online service can; it then hears what you say to it.', why == 'missing' ? big('Get the speech pack', () => { setVoice({ online: false }); A.fetchPack(); note('On its way', 'Android is getting its speech pack. Try the microphone again in a minute.') }) : '', mk('div', { style: 'height:10px' }), big('Use Google online', () => { setVoice({ online: true }); shut() }, 'soft'))
+/** A field to type or say something in; f gets it. */
+const askBox = (hint, f, value = '') => {
+  const t = mk('textarea', { rows: 1, placeholder: hint, value, autocapitalize: 'sentences' }), grow = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px' }
+  const send = () => { const v = t.value.trim(); if (v) { ears.off(); t.blur(); f(v) } }, mic = ib('mic', 'Say it', () => ears.start(t, mic))
+  t.oninput = grow; t.onkeydown = e => { if (e.key == 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }; setTimeout(grow)
+  return Object.assign(mk('div', { className: 'ask' }, t, mic, mk('button', { className: 'orb', ariaLabel: 'Send', innerHTML: svg('up'), onclick: send })), { field: t })
+}
+const tell = text => { shut(); A.show('claude.html', JSON.stringify({ ask: text })) }  // a new chat that begins with this
+
+// ---- what the app can make for you: a few taps instead of a long sentence
+const makers = {
+  podcast(about = '') { let min = 10, how = ''; sheet(head('Make a podcast'), askBox('What about?', v => tell(`Make me a podcast about: ${v}. About ${min} minutes${how ? ', ' + how : ''}.`), about), cap('How long'), chips([[5, '5 min'], [10, '10 min'], [20, '20 min'], [40, '40 min']], 10, v => min = v), cap('How'), chips([['', 'Two hosts'], ['as an interview with an expert', 'Interview'], ['told as a story', 'Story'], ['as a calm lecture by one voice', 'Lecture'], ['as a short news briefing', 'News']], '', v => how = v)) },
+  lesson() { let min = 12; sheet(head('Make a lesson'), mk('p', { className: 't', textContent: 'An episode for the car, with a quiz that is asked aloud.' }), askBox('What do you want to learn?', v => tell(`Make me the next lesson about: ${v}. About ${min} minutes, with its quiz.`)), cap('How long'), chips([[8, '8 min'], [12, '12 min'], [20, '20 min']], 12, v => min = v)) },
+  screen() { sheet(head('Make a new screen'), mk('p', { className: 't', textContent: 'Say what it should show or do. It gets its own icon on Home.' }), askBox('A shopping list, a timer for tea…', v => { shut(); A.change(document.title, 'Make a new screen, with its icon on Home: ' + v) })) }
+}
+
+// ---- Claude changes the app: say what should be different, see it, take it back
+const changer = async () => {
+  const ideas = { Home: ['Bigger icons', 'Put what I use most first', 'Lighter colours'], Claude: ['Bigger text', 'Lighter colours'], Files: ['Bigger pictures', 'Show Downloads first'] }[document.title] || ['Bigger text', 'Lighter colours']
+  const go = v => { shut(); A.change(document.title, v) }, past = mk('div')
+  sheet(head('Change this app'), mk('p', { className: 't', textContent: 'Say what should be different. Claude changes it, and you can take it back.' }), askBox('Make the text bigger…', go), chips(ideas.map(x => [x, x]), 0, go), past)
+  const all = JSON.parse(await call('changes')); if (!all.length) return
+  past.append(cap('What was changed'), card(...all.slice(0, 12).map(c => row(c.wish, () => sure('Take this back?', `“${c.wish}”\nIt goes back to how it was before${c.later ? ', and so does what was changed after it' : ''}.`, 'Take it back', () => call('undo', c.n).catch(wrong)), { g: 'undo', sub: when(c.when) }))), card(row('Everything as it came', () => sure('Everything as it came?', 'All screens go back to how they were when the app was new. Your chats, files and episodes stay.', 'Yes, all of it', () => call('asItCame', '').catch(wrong)), { cls: 'red' })))
+}
+
+// ---- what goes on now, over the bar on every page: with pause, play and stop
+const clock = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0') }
+const now = {
+  timer: 0,
+  all: () => { const own = page.local ? page.local() : []; try { return [...own, ...JSON.parse(A.now())] } catch { return own } },
+  do: (x, what, n = 0) => x.do ? x.do(what) : A.control(x.id, what, n),
+  at: x => Math.min(x.dur || 1e12, x.pos + (x.on ? Date.now() - x.at : 0)),
+  sub(x) {
+    const mb = b => Math.round(b / 1e6), left = x.left > 0 ? ` · ${Math.floor(x.left / 6e4) + 1} min left` : ''
+    return x.kind == 'play' ? x.wait ? 'Waiting for the next words' : `${clock(this.at(x))} of ${clock(x.dur)}${x.early ? ' so far' : ''}` : x.kind == 'make' ? (x.on ? `Being made · ${Math.round(x.done * 100)}%${left}` : `Paused at ${Math.round(x.done * 100)}%`) + (x.waiting?.length ? ` · ${x.waiting.length} more after it` : '') : x.kind == 'fetch' ? `${mb(x.done)} of ${mb(x.size)} MB, only once` : x.sub || ''
+  },
+  part: x => x.kind == 'play' ? now.at(x) / (x.dur || 1) : x.kind == 'make' ? x.done : x.kind == 'fetch' ? x.done / x.size : 0,
+  keys(x) {
+    const b = (g, says, what, cls) => ib(g, says, () => this.do(x, what), cls), go = cls => x.on ? b('pause', 'Pause', 'pause', cls) : b('play', x.kind == 'make' ? 'Go on' : 'Play', 'play', cls)
+    return x.kind == 'play' || x.kind == 'make' || x.kind == 'aloud' ? [go, b('stop', 'Stop', 'stop')] : x.kind == 'claude' || x.kind == 'change' && x.on ? [b('stop', 'Stop', 'stop')] : []
+  },
+  pill(x, more) {
+    const say = x.kind == 'note' || x.kind == 'change' && !x.on, k = glyph({ play: 'wave', aloud: 'say', make: 'pod', fetch: 'down', note: 'ear' }[x.kind] || 'spark'); k.classList.add('k')
+    const w = mk('div', { className: 'pill' + (say ? ' say' : ' live'.repeat(x.kind == 'claude' || x.kind == 'change')), role: 'status' }, mk('button', { onclick: () => x.ask ? this.question(x) : x.kind == 'claude' ? A.show('claude.html', '') : say ? null : this.open() }, k, mk('span', {}, mk('b', { textContent: x.title }), mk('small', { textContent: x.ask ? 'Claude asks you something: tap here' : this.sub(x) }))))
+    if (say) { if (x.undo) w.append(mk('button', { className: 'link', textContent: 'Undo', onclick: () => call('undo', x.undo).catch(wrong) })); if (x.act) w.append(mk('button', { className: 'link', textContent: x.act, onclick: () => A.control(x.id, 'act', 0) })); w.append(ib('ok', 'OK', () => A.control(x.id, 'ok', 0))) }
+    else w.append(...this.keys(x).map(f => typeof f == 'function' ? f('') : f), more ? mk('button', { className: 'link', textContent: '+' + more, ariaLabel: `${more} more`, onclick: () => this.open() }) : '')
+    if (['play', 'make', 'fetch'].includes(x.kind)) w.append(mk('i')); w.style.setProperty('--p', this.part(x)); return w
+  },
+  draw() {
+    const all = this.all().filter(x => !(x.kind == 'claude' && document.title == 'Claude')), el = $('#now'); if (!el) return
+    el.replaceChildren(...(all[0] ? [this.pill(all[0], all.length - 1)] : [])); if (page.sheet == 'now') this.fill()
+    clearTimeout(this.timer); if (all.some(x => x.kind == 'play' && x.on)) this.timer = setTimeout(() => document.hidden || this.held || this.draw(), 1000)
+  },
+  rest() { clearTimeout(this.timer) },
+  deck(x) {
+    const d = mk('div', { className: 'deck' }, mk('b', { textContent: x.title }), mk('small', { textContent: this.sub(x) })), k = mk('div', { className: 'keys' }), key = (g, says, ms) => ib(g, says, () => this.do(x, 'by', ms))
+    if (x.kind == 'play') {
+      const r = mk('input', { type: 'range', min: 0, max: x.dur || 1, value: this.at(x), ariaLabel: 'Place in it' }), t = mk('span', { textContent: clock(this.at(x)) }), fill = () => r.style.setProperty('--v', r.value / r.max * 100 + '%'); fill()
+      r.oninput = () => { this.held = 1; fill(); t.textContent = clock(r.value) }; r.onchange = () => { this.held = 0; this.do(x, 'seek', Math.round(r.value)) }
+      d.append(r, mk('div', { className: 'time' }, t, mk('span', { textContent: clock(x.dur) })))
+    } else if (x.kind == 'make' || x.kind == 'fetch') { const b = mk('div', { className: 'bar' }); b.style.setProperty('--p', this.part(x)); d.append(b) }
+    const [go, stop] = [...this.keys(x), null, null]
+    if (x.kind == 'play') k.append(key('back15', 'Back 15 seconds', -15000), go('go'), key('on30', 'On 30 seconds', 30000), stop); else if (typeof go == 'function') k.append(go('go'), stop); else if (go) k.append(go)
+    if (k.children.length) d.append(k)
+    if (x.kind == 'make' && x.made > 9000 && !this.all().some(y => y.kind == 'play')) d.append(mk('div', { style: 'height:14px' }), big('Listen while it is made', () => A.play(x.path, x.title), 'soft'))
+    return d
+  },
+  open() { sheet(head('Now'), mk('div', { id: 'decks' }), mk('div', { id: 'progs' })); page.sheet = 'now'; this.fill(); this.programs() },
+  fill() { const all = this.all().filter(x => x.kind != 'note' && (x.on !== false || x.kind != 'change')); $('#decks')?.replaceChildren(...(all.length ? all.map(x => card(this.deck(x))) : [mk('p', { className: 't', textContent: 'Nothing is playing or being made.' })])) },
+  async programs() {
+    const all = JSON.parse(await call('running')).filter(x => x.stop).sort((a, b) => b.mb - a.mb); if (page.sheet != 'now' || !all.length) return
+    $('#progs').replaceChildren(cap('Programs that are on'), card(...all.map(x => row(x.name, () => sure('Stop ' + x.name + '?', 'What it is doing now ends.', 'Stop it', async () => { await call('stop', x.stop).catch(wrong); setTimeout(() => this.open(), 900) }), { sub: Math.round(x.mb) + ' MB of memory', end: 'Stop' }))))
+  },
+  question(x) {
+    const got = {}, all = x.ask.questions, next = i => { if (i == all.length) { shut(); A.answer(JSON.stringify({ rid: x.ask.rid, answers: got })); return } const q = all[i], say = v => { got[q.question] = v; next(i + 1) }
+    sheet(head(q.question), card(...q.options.map(o => row(o.label, () => say(o.label), { sub: o.description }))), askBox('Something else…', say)) }
+    next(0)
+  }
+}
+
+// ---- the way to everywhere, at the bottom of every page; out of the way while the keyboard is up
+const VOX = 'scouterkit.ssh.', NAV = [['Home', 'home', 'index.html'], ['Files', 'folder', 'files.html'], ['Claude', 'spark', 'claude.html'], ['Terminal', 'term', () => A.terminal(-1)], ['Vox', 'glasses', () => A.screen(VOX + 'MainActivity')]]
+const nav = here => {
+  const n = mk('nav', {}, ...NAV.map(([name, g, to]) => {
+    const b = mk('button', { className: (to == here ? 'now ' : '') + (name == 'Claude' ? 'mid' : ''), ariaLabel: name, onclick: () => typeof to == 'function' ? to() : to == here ? page.again && page.again() : A.show(to, '') }, glyph(g), name == 'Claude' ? '' : name)
+    let t; if (name == 'Claude') { b.onpointerdown = () => t = setTimeout(() => { t = 0; navigator.vibrate && navigator.vibrate(12); A.show('claude.html', '{"voice":true}') }, 520); b.onpointerup = b.onpointerleave = () => clearTimeout(t); b.oncontextmenu = e => e.preventDefault() } // held: talk
+    return b
+  }))
+  document.body.append(mk('div', { className: 'dock' }), mk('div', { id: 'now' }), n); let tall = innerHeight; addEventListener('resize', () => { tall = Math.max(tall, innerHeight); document.body.classList.toggle('typing', innerHeight < tall * .8) }); now.draw()
+}
+
+// ---- dark or light ("auto" follows the phone), and how large everything is
+const look = () => {
+  const l = mine('look.json', {}), light = l.theme == 'light' || l.theme == 'auto' && matchMedia('(prefers-color-scheme:light)').matches
+  document.documentElement.classList.toggle('light', light); document.body.style.zoom = l.text || Math.min(1.3, Math.max(.95, state().text || 1)); paintBars(); return light
+}
+const paintBars = (v = '--bg') => A.look(getComputedStyle(document.documentElement).getPropertyValue(v).trim(), document.documentElement.classList.contains('light'))
+look()
 
 // ---- files: what each kind is
 const KINDS = { video: 'mp4 m4v webm mkv mov 3gp', picture: 'jpg jpeg png gif webp svg bmp avif heic heif ico', audio: 'mp3 m4a aac ogg opus flac wav', pdf: 'pdf', md: 'md markdown', sheet: 'csv tsv', page: 'html htm', zip: 'zip apk jar gz tgz xz bz2 zst tar 7z', office: 'docx doc xlsx xls pptx ppt odt ods epub',
@@ -116,6 +231,15 @@ document.addEventListener('click', e => {
   if (b) { A.copy(b.closest('.code').querySelector('pre').textContent); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500) }
   else if (u) { const t = u.dataset.u; if (/^https?:/.test(t)) A.web(t.replace(/^https?:\/\/(www\.)?/, '').split('/')[0], t); else if (/^mailto:/.test(t)) A.outside(t); else A.show('files.html', t.replace(/^file:\/\//, '').replace(/:\d+$/, '')) }
 })
+// Marks words in what is shown
+function light(el, words) {
+  const ws = words.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []; if (!ws.length) return
+  const re = new RegExp('(?<![\\p{L}\\p{N}])(' + ws.join('|') + ')[\\p{L}\\p{N}]*', 'giu'), w = document.createTreeWalker(el, 4), all = []; while (w.nextNode()) all.push(w.currentNode)
+  for (const n of all) { if (n.parentNode.closest('button')) continue; const t = n.textContent, f = document.createDocumentFragment(); let at = 0; for (const m of t.matchAll(re)) { f.append(t.slice(at, m.index), mk('mark', { textContent: m[0] })); at = m.index + m[0].length } if (at) { f.append(t.slice(at)); n.replaceWith(f) } }
+}
 // What is read aloud: no code, no addresses, no signs
 const spoken = s => s.replace(/(`{3,}|~{3,})[\s\S]*?(\1|$)/g, ' (There is code on the screen.) ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, 'a link').replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, '').replace(/\|/g, ', ').replace(/^\s*(#{1,6}|>|[-*+])\s+/gm, '').replace(/`([^`]*)`/g, '$1').replace(/[*_~]{1,3}(\S.*?\S|\S)[*_~]{1,3}/g, '$1').replace(/\s+/g, ' ').trim()
 const sentences = s => (s.match(/[^.!?\n]+(?:[.!?]+(?=\s|$)|\n|$)|[.!?\n]+/g) || []).map(x => x.trim()).filter(x => /[\p{L}\p{N}]/u.test(x))
+
+// ---- your own look and behaviour, over all of the above: mine.css and mine.js
+document.head.append(mk('link', { rel: 'stylesheet', href: 'mine.css' })); addEventListener('DOMContentLoaded', () => document.body.append(mk('script', { src: 'mine.js' })))

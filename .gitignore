@@ -38,3 +38,4 @@ local.properties
 ehthumbs.db
 Thumbs.db
 vox-src/
+__pycache__/

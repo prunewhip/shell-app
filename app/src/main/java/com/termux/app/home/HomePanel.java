@@ -1,6 +1,7 @@
 package com.termux.app.home;
 
 import android.annotation.SuppressLint;
+import android.app.AlertDialog;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -44,14 +45,16 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * What is on the screen: the app's own pages, the web panel, or the terminal with its tabs.
@@ -59,15 +62,19 @@ import java.util.concurrent.Executors;
  * OwnPage   the pages (Claude, Home, Files, yours), HTML in assets/ui or ~/ui
  * Bridge    what those pages can do (window.Android)
  * WebPanel  web tools and sites, which can do nothing here
- * ChatLink  the line to Claude Code     Voice   listening and speaking
- * Parts     heavier parts, on demand    Viewer  files of every kind     Commands  programs without a terminal
+ * Screens   the pages' files, yours over the app's, and how a change is taken back
+ * Changer   "make the text bigger": Claude changes the pages
+ * ChatLink  the line to Claude Code     Tools   what Claude can do in the app
+ * Now       what plays, is made or works at the moment, with pause, play and stop
+ * Voice     listening and speaking      Viewer  files of every kind     Commands  programs without a terminal
+ * Parts     heavier parts, on demand    PhoneLink adb to this phone itself
  *
  * Only the page that is looked at is made. Pages that are not are dropped after five minutes in the background, all
  * of them after twenty when Claude is not working, or when Android asks for memory.
  */
 public final class HomePanel {
 
-    public static final int PICK_FILE = 7301, MICROPHONE = 7302;
+    public static final int PICK_FILE = 7301, MICROPHONE = 7302, ALLOW = 7303;
     static final String CLAUDE = "claude.html", HOME = "index.html", FILES = "files.html";
     private static final String CHANNEL = "claude";
 
@@ -75,11 +82,16 @@ public final class HomePanel {
     final float dp;
     final FrameLayout layer;
     final ExecutorService pool = Executors.newCachedThreadPool(); // its threads end after a minute without work
+    final Screens screens;
+    final Changer changer;
+    final Now going;
+    final Tools tools;
     final Parts parts;
     final WebPanel web;
     final ChatLink chat;
     final Voice voice;
     final Viewer viewer;
+    final PhoneLink phone;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, OwnPage> pages = new HashMap<>();
@@ -87,7 +99,7 @@ public final class HomePanel {
     private final Set<TerminalSession> called = new HashSet<>();
     private final LinearLayout tabs;
     private String now = CLAUDE;
-    private boolean front, dead;
+    private boolean front, dead, told;
     private long rendererGoneAt;
     private View fullScreen;
     private WebChromeClient.CustomViewCallback fullScreenDone;
@@ -103,11 +115,16 @@ public final class HomePanel {
         layer.setClickable(true);
         ((ViewGroup) a.findViewById(R.id.activity_termux_root_relative_layout)).addView(layer,
             new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        screens = new Screens(a.getApplicationContext());
+        changer = new Changer(this);
+        tools = new Tools(this);
         parts = new Parts(this);
         web = new WebPanel(this);
         chat = new ChatLink(this);
         voice = new Voice(this);
         viewer = new Viewer(this);
+        phone = new PhoneLink(this);
+        going = new Now(this);
         if (HOME.equals(startWith())) now = HOME;
         show(now);
         refresh();
@@ -116,6 +133,20 @@ public final class HomePanel {
     void main(Runnable r) {
         if (dead) return;
         if (Looper.myLooper() == Looper.getMainLooper()) r.run(); else handler.post(() -> { if (!dead) r.run(); });
+    }
+
+    /** In the background, after a while. */
+    void later(Runnable r, long ms) {
+        main(() -> handler.postDelayed(() -> { if (!dead) pool.execute(r); }, ms));
+    }
+
+    /** Tells the page on the screen; the others look for themselves when they are shown. */
+    void tell(String what) {
+        main(() -> { OwnPage p = pages.get(now); if (p != null) p.call("onShell", what); });
+    }
+
+    boolean isFront() {
+        return front;
     }
 
     void toast(String text) {
@@ -127,12 +158,8 @@ public final class HomePanel {
     }
 
     String startWith() {
-        try {
-            String s = new String(Files.readAllBytes(new File(OwnPage.dir(), "start").toPath()), StandardCharsets.UTF_8).trim();
-            return s.isEmpty() ? CLAUDE : s;
-        } catch (IOException e) {
-            return CLAUDE;
-        }
+        String s = Screens.read(new File(Screens.MINE, "start"));
+        return TextUtils.isEmpty(s) ? CLAUDE : s.trim();
     }
 
     // ---- the screens
@@ -258,6 +285,7 @@ public final class HomePanel {
         if (layer.getVisibility() != View.VISIBLE) focusTerminal(true);
         else if (web.visible()) web.pause(false);
         else show(now);
+        pool.execute(chat::wake);
     }
 
     public void stop() {
@@ -272,7 +300,7 @@ public final class HomePanel {
 
     /** Pages that are not on the screen go, or every one; they are made again when they are shown. */
     private void dropPages(boolean all) {
-        for (OwnPage p : pages.values()) if (all || !p.name.equals(now)) p.drop();
+        for (OwnPage p : pages.values()) if (all || !p.name.equals(now) && !(p.name.equals(CLAUDE) && chat.isBusy())) p.drop();
         if (all || !web.visible()) web.drop();
     }
 
@@ -298,13 +326,58 @@ public final class HomePanel {
     }
 
     void reload() {
-        for (OwnPage p : pages.values()) if (p.name.equals(now)) p.reload(); else p.drop();
+        main(() -> { for (OwnPage p : pages.values()) if (p.name.equals(now)) p.reload(); else p.drop(); });
+    }
+
+    /** The Claude page is gone; it finds what runs when it is back. */
+    void left() {
+        chat.left();
+        try {
+            going.claude("", "", 0);
+        } catch (JSONException e) {
+            toast(e.getMessage());
+        }
+    }
+
+    /** Loads pages where nobody sees them: null when each of them starts, else what is wrong. Not on the main thread. */
+    String tryPages(Iterable<String> names) {
+        for (String name : names) {
+            CompletableFuture<String> how = new CompletableFuture<>();
+            main(() -> new OwnPage(this, name).test(how::complete));
+            String wrong;
+            try {
+                wrong = how.get(15, TimeUnit.SECONDS);
+            } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                wrong = "It did not load.";
+            }
+            if (!wrong.isEmpty()) return name + ": " + wrong;
+        }
+        return null;
+    }
+
+    /** A page does not start. Those that came with the app do, so it is something the person changed. */
+    void broken(String why) {
+        if (told || screens.own().isEmpty()) return;
+        told = true;
+        new AlertDialog.Builder(a).setTitle("This screen does not start").setMessage(why + "\n\nShow the screens as they came with the app? You can take that back.")
+            .setPositiveButton("As they came", (d, w) -> pool.execute(() -> {
+                try {
+                    screens.asItCame(false);
+                    told = false;
+                    reload();
+                } catch (IOException | JSONException e) {
+                    toast(e.getMessage());
+                }
+            })).setNegativeButton("Leave it", null).show();
     }
 
     public void destroy() {
         voice.destroy();
         chat.destroy();
+        phone.destroy();
         dropPages(true);
+        tools.destroy();
+        going.destroy();
         dead = true;
         handler.removeCallbacksAndMessages(null);
         pool.shutdownNow();
@@ -440,7 +513,7 @@ public final class HomePanel {
 
     // ---- what both kinds of web view need: full screen, choosing files, the microphone
 
-    final class Chrome extends WebChromeClient {
+    class Chrome extends WebChromeClient {
         private final boolean mayAsk;
 
         Chrome(boolean mayAsk) {
@@ -497,8 +570,9 @@ public final class HomePanel {
         filePicked = null;
     }
 
-    public void onMicrophone(boolean allowed) {
-        voice.allowed(allowed);
+    /** The person answered Android's question: about the microphone while they wanted to speak, or in the settings. */
+    public void onPermission(int code, boolean allowed) {
+        if (code == MICROPHONE) voice.allowed(allowed); else if (code == ALLOW) tell("shown");
     }
 
     private void leaveFullScreen() {

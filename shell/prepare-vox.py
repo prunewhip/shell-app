@@ -16,11 +16,24 @@ for name in ("Termux.kt", "Desktop.kt"):
         assert n == 2, "Termux.kt changed: look at permitted() and hasRunCommand()"
     p.write_text(s)
 
+# What goes on without a screen (podcasts made and played) has its own service, which the app gives orders.
+shutil.copy(Path(__file__).with_name("vox") / "NowService.kt", main / "kotlin/scouterkit/ssh")
+p = main / "kotlin/scouterkit/ssh/Podcasts.kt"; s = p.read_text()
+for old, new in {
+    "val stop = AtomicBoolean(false)": "val stop = AtomicBoolean(false)\n        @Volatile var paused = false",
+    "if (j.stop.get()) return false": "while (j.paused && !j.stop.get()) SystemClock.sleep(150)\n                            if (j.stop.get()) return false",
+    "        job = j\n": "        job = j\n        NowService.poke(app)\n",
+    "main.post { onChange?.invoke() }": "main.post { onChange?.invoke(); NowService.poke(app) }",
+}.items():
+    assert s.count(old) == 1, f"Podcasts.kt changed: {old!r} is there {s.count(old)} times"
+    s = s.replace(old, new)
+p.write_text(s)
+
 # One icon on the home screen (this app's); Vox's screens keep the theme they had from their own <application>.
 p = main / "AndroidManifest.xml"; s = p.read_text()
 s = re.sub(r"<intent-filter>\s*<action android:name=\"android\.intent\.action\.MAIN\" />\s*<category android:name=\"android\.intent\.category\.LAUNCHER\" />\s*</intent-filter>", "", s)
 head = re.search(r"<application\b[^>]*>", s); theme = re.search(r'android:theme="([^"]+)"', head[0])[1]
-s = s.replace(head[0], "<application>")
+s = s.replace(head[0], "<application>").replace("</application>", '<service android:name=".NowService" android:exported="false" />\n    </application>')
 def themed(m): return m[0] if "android:theme" in m[0] else m[0].replace("<activity", f'<activity android:theme="{theme}"', 1)
 s, n = re.subn(r"<activity\b[^>]*>", themed, s)
 # A process of its own: closing Vox gives its memory back, and nothing of it starts by itself until it is opened once.

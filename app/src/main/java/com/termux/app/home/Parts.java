@@ -74,6 +74,43 @@ final class Parts {
         }
     }
 
+    // ---- icons
+
+    private static boolean on(JSONObject o, String name) {
+        String v = o.optString(name);
+        return !v.isEmpty() && !v.equals("0") && !v.equals("false");
+    }
+
+    /** Opens what an icon stands for (a tile: see ui-guide.md); returns "" or why it cannot. */
+    String open(JSONObject t) {
+        String name = t.optString("name"), what = t.optString("what");
+        int port = t.optInt("port");
+        if (on(t, "u") && !new File(Commands.UBUNTU, "etc").isDirectory() && !(port > 0 && Commands.open(port)))
+            return name + " lives in Ubuntu, which has not been moved into this app yet. It works as soon as it is here.";
+        switch (t.optString("kind")) {
+            case "screen": panel.main(() -> screen(what)); break;
+            case "page": panel.main(() -> panel.send(what, "")); break;
+            case "web": panel.main(() -> panel.web.show(name, what)); break;
+            case "tool": panel.pool.execute(() -> tool(t)); break;
+            case "linux": panel.main(() -> screen("com.termux.x11.MainActivity")); quietly(name, what); break;
+            case "quiet": quietly(name, what); break;
+            case "app":
+                Intent i = panel.a.getPackageManager().getLaunchIntentForPackage(what);
+                if (i == null) return name + " is not installed.";
+                panel.main(() -> panel.a.startActivity(i));
+                break;
+            default: panel.main(() -> panel.run(what.isEmpty() ? "" : name, what));
+        }
+        return "";
+    }
+
+    private void quietly(String name, String command) {
+        panel.pool.execute(() -> {
+            String[] r = Commands.output(panel.a, command, 600);
+            if (!"0".equals(r[0])) panel.toast(name + ": " + (r[1].trim().isEmpty() ? "it ended with " + r[0] : r[1].trim()));
+        });
+    }
+
     // ---- web tools
 
     /** A command as a task of the service, so Android keeps it running when the screen is elsewhere. */
@@ -95,6 +132,10 @@ final class Parts {
             t = started.get(name);
             if (t != null && t.end != null) { main.removeCallbacks(t.end); t.end = null; }
         }
+        if (on(o, "adb")) {
+            String wrong = panel.phone.connect();
+            if (!wrong.isEmpty()) panel.toast(wrong);
+        }
         if (port > 0 && !Commands.open(port)) {
             if (start.isEmpty()) { panel.toast(name + " is not running"); return; }
             panel.toast("Starting " + name + "…");
@@ -111,7 +152,7 @@ final class Parts {
             t.start = start;
             t.stop = o.optString("stop");
             t.port = port;
-            t.keep = o.optBoolean("keep");
+            t.keep = on(o, "keep");
             synchronized (started) { started.put(name, t); }
         }
         String url = o.optString("what");
@@ -180,6 +221,12 @@ final class Parts {
             }
         }
         return all;
+    }
+
+    /** A program is talking to the phone through adb right now (its server alone does not count). */
+    boolean usesAdb() {
+        for (Proc p : processes().values()) if (p.command.matches("(\\S*/)?adb .*") && !p.command.contains("fork-server")) return true;
+        return false;
     }
 
     /** [{name, mb, stop}]: what runs, by terminal tab, tool or part; stop is what stop() takes, or nothing. */

@@ -19,11 +19,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 /**
  * window.Android in the app's own pages: everything a page can do outside itself.
@@ -65,7 +61,10 @@ final class Bridge {
             .put("ubuntu", new File(Commands.UBUNTU, "etc").isDirectory())
             .put("claude", ChatLink.here())
             .put("start", panel.startWith())
-            .put("own", new File(OwnPage.dir(), "shell.js").isFile())
+            .put("old", new JSONArray(panel.screens.old()))
+            .put("text", panel.a.getResources().getConfiguration().fontScale)
+            .put("home", Commands.HOME.getPath())
+            .put("rootfs", Commands.UBUNTU.getPath())
             .put("files", Environment.isExternalStorageManager() || panel.has(android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
             .put("overlay", Settings.canDrawOverlays(panel.a))
             .put("awake", ((PowerManager) panel.a.getSystemService(android.content.Context.POWER_SERVICE)).isIgnoringBatteryOptimizations(panel.a.getPackageName()))
@@ -129,6 +128,8 @@ final class Bridge {
             Uri me = Uri.parse("package:" + panel.a.getPackageName());
             try {
                 if ("files".equals(what)) panel.a.requestStoragePermission(false);
+                else if ("mic".equals(what) && !panel.has(android.Manifest.permission.RECORD_AUDIO))
+                    panel.a.requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, HomePanel.ALLOW);
                 else if ("overlay".equals(what)) panel.a.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me));
                 else if ("awake".equals(what)) panel.a.startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me));
                 else panel.a.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me));
@@ -143,61 +144,112 @@ final class Bridge {
         panel.main(() -> panel.a.startActivity(new Intent(panel.a, SettingsActivity.class)));
     }
 
-    // ---- the page's own files, in ~/ui
+    // ---- the pages' own files, in ~/ui (Screens)
 
     private static File mine(String name) throws IOException {
-        File dir = OwnPage.dir(), f = new File(dir, name).getCanonicalFile();
-        if (!f.getPath().startsWith(dir.getCanonicalPath() + "/")) throw new IOException("outside ~/ui: " + name);
+        File f = new File(Screens.MINE, name).getCanonicalFile();
+        if (!f.getPath().startsWith(Screens.MINE.getCanonicalPath() + "/")) throw new IOException("outside ~/ui: " + name);
         return f;
     }
 
+    /** What the person has there under this name, or "". */
     @JavascriptInterface
     public String read(String name) {
         try {
-            return new String(Files.readAllBytes(mine(name).toPath()), StandardCharsets.UTF_8);
+            String text = Screens.read(mine(name));
+            return text == null ? "" : text;
         } catch (IOException e) {
             return "";
         }
     }
 
+    /** What came with the app under this name, or "". */
+    @JavascriptInterface
+    public String original(String name) {
+        String text = panel.screens.original(name);
+        return text == null ? "" : text;
+    }
+
     @JavascriptInterface
     public boolean write(String name, String text) {
         try {
-            File f = mine(name), part = new File(f.getPath() + ".part");
-            //noinspection ResultOfMethodCallIgnored
-            f.getParentFile().mkdirs();
-            try (FileOutputStream out = new FileOutputStream(part)) {
-                out.write(text.getBytes(StandardCharsets.UTF_8));
-            }
-            return part.renameTo(f);
+            Screens.write(mine(name), text);
+            return true;
         } catch (IOException e) {
             panel.toast(String.valueOf(e.getMessage()));
             return false;
         }
     }
 
-    /** true: copies the app's pages to ~/ui, to be changed there. false: moves them to ~/ui/old, so the app's own come back. */
+    // ---- Claude changes the pages (Changer)
+
     @JavascriptInterface
-    public void own(String id, boolean yes) {
-        answer(panel.pool, id, () -> {
-            String[] all = panel.a.getAssets().list("ui");
-            for (String name : all == null ? new String[0] : all) {
-                File f = mine(name);
-                if (!yes) {
-                    File old = mine("old/" + name);
-                    //noinspection ResultOfMethodCallIgnored
-                    old.getParentFile().mkdirs();
-                    if (f.exists() && !f.renameTo(old)) throw new IOException("Could not move " + name);
-                } else if (!f.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    f.getParentFile().mkdirs();
-                    try (InputStream in = panel.a.getAssets().open("ui/" + name)) {
-                        Files.copy(in, f.toPath());
-                    }
-                }
-            }
-            return OwnPage.dir().getPath();
-        });
+    public void change(String title, String wish) {
+        panel.pool.execute(() -> panel.changer.change(title + ", " + page.name, wish));
+    }
+
+    /** What a chat changed in the pages, when its turn has ended. */
+    @JavascriptInterface
+    public void takeScreens(String title) {
+        panel.pool.execute(() -> panel.changer.take(title, "", false));
+    }
+
+    @JavascriptInterface
+    public void changes(String id) {
+        answer(panel.pool, id, () -> panel.screens.changes().toString());
+    }
+
+    @JavascriptInterface
+    public void undo(String id, int n) {
+        answer(panel.pool, id, () -> { panel.changer.undo(n); return "{}"; });
+    }
+
+    /** Every page as it came with the app, or ("old") only those a newer version came for. */
+    @JavascriptInterface
+    public void asItCame(String id, String which) {
+        answer(panel.pool, id, () -> { panel.screens.asItCame("old".equals(which)); panel.reload(); return "{}"; });
+    }
+
+    @JavascriptInterface
+    public void keepMine(String id) {
+        answer(panel.pool, id, () -> { panel.screens.keepMine(); return "{}"; });
+    }
+
+    /** Brings what the person changed into the pages of a newer version. */
+    @JavascriptInterface
+    public void carry() {
+        panel.pool.execute(panel.changer::carry);
+    }
+
+    /** {rid, answers}: to a question Claude has while it changes the pages. */
+    @JavascriptInterface
+    public void answer(String json) throws JSONException {
+        JSONObject o = new JSONObject(json);
+        panel.pool.execute(() -> panel.changer.answer(o));
+    }
+
+    // ---- what goes on (Now)
+
+    @JavascriptInterface
+    public String now() throws JSONException {
+        return panel.going.list();
+    }
+
+    @JavascriptInterface
+    public void control(String id, String what, double number) {
+        panel.pool.execute(() -> panel.going.control(id, what, (int) number));
+    }
+
+    /** Sound that goes on when the page is left. */
+    @JavascriptInterface
+    public void play(String path, String title) {
+        panel.going.order("play", "path", Viewer.real(path).getPath(), "title", title);
+    }
+
+    /** What Claude does in the chat right now, since when; "" when it is done. */
+    @JavascriptInterface
+    public void doing(String what, String title, double began) throws JSONException {
+        panel.going.claude(what, title, (long) began);
     }
 
     /** Loads the app's pages again, after ~/ui changed. */
@@ -261,11 +313,10 @@ final class Bridge {
         });
     }
 
-    /** {name, port, start, stop, keep, what}: see Parts.tool. */
+    /** What an icon on Home stands for (ui-guide.md: "A tile"); returns "" or why it cannot be opened. */
     @JavascriptInterface
-    public void tool(String json) throws JSONException {
-        JSONObject o = new JSONObject(json);
-        panel.pool.execute(() -> panel.parts.tool(o));
+    public String open(String tile) throws JSONException {
+        return panel.parts.open(new JSONObject(tile));
     }
 
     @JavascriptInterface
@@ -291,6 +342,31 @@ final class Bridge {
     @JavascriptInterface
     public void stop(String id, String what) {
         answer(panel.pool, id, () -> { panel.parts.stop(what); return "{}"; });
+    }
+
+    // ---- adb to this phone
+
+    /** state · on · allow (all that Shell needs) · keep / unkeep (Android leaves background work alone) */
+    @JavascriptInterface
+    public void phone(String id, String what) {
+        answer(panel.pool, id, () -> {
+            switch (what) {
+                case "on": {
+                    String wrong = panel.phone.connect();
+                    if (!wrong.isEmpty()) throw new IOException(wrong);
+                    return "{}";
+                }
+                case "allow": return panel.phone.allowAll();
+                case "keep": return panel.phone.keepWork(true);
+                case "unkeep": return panel.phone.keepWork(false);
+                default: return panel.phone.state();
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void linkPhone() {
+        panel.main(panel.phone::pair);
     }
 
     // ---- Claude

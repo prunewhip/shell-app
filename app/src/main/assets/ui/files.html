@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Files</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src file: 'unsafe-inline';style-src file: 'unsafe-inline';img-src file: data: blob:;media-src file: blob:;font-src file:">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="shell.css">
+<!-- Files: the newest of each kind, the folders, and a viewer for whatever can be looked at, heard or read.
+     Sound goes to the app's player (Now), which goes on when this page is left. -->
+<style>
+#kinds{margin:16px -16px 18px;padding:0 16px}.pics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:18px}.pics button{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--card2)}.pics img,.th img{width:100%;height:100%;object-fit:cover;display:block}
+.pics em{position:absolute;right:7px;bottom:7px;font-style:normal;font-size:13px;font-weight:600;color:#fff;background:#000a;border-radius:8px;padding:2px 7px;font-variant-numeric:tabular-nums}.pics svg{position:absolute;inset:0;margin:auto;color:var(--dim)}
+.th{width:52px;height:52px;border-radius:14px;overflow:hidden;background:var(--card2);display:grid;place-items:center;flex:none}.row b{display:block;font-weight:500;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.crumbs{display:flex;align-items:center;gap:4px;margin:6px 0 12px -8px}.crumbs b{flex:1;min-width:0;font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.places{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:22px}.places button{display:flex;align-items:center;gap:12px;min-height:64px;padding:0 14px;border-radius:20px;background:var(--card);border:1px solid var(--line);box-shadow:inset 0 1px 0 var(--shine);font-weight:500}.places button:active{background:var(--card2)}.places svg{color:var(--clay)}
+.none{color:var(--dim);text-align:center;padding:40px 24px}
+#view{position:fixed;inset:0;background:var(--bg);z-index:12;display:none;flex-direction:column}#view.on{display:flex}#view .top b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;position:relative;scrollbar-width:none}#body.dark{background:#000}#body.fit{overflow:hidden;display:grid;place-items:center;touch-action:none}#body.fit>img{max-width:100%;max-height:100%;transform-origin:0 0;will-change:transform}
+#body video{width:100%;max-height:100%;display:block;background:#000}#body.fit video{touch-action:auto}#body .md,#body pre.t{padding:8px 20px 40px}pre.t{font:14px/1.6 var(--mono);letter-spacing:0;white-space:pre-wrap;overflow-wrap:anywhere;min-height:100%}#body textarea{display:block;width:100%;height:100%;padding:8px 20px 40px;font:14.5px/1.6 var(--mono);letter-spacing:0;resize:none;user-select:text;-webkit-user-select:text}
+.sheetp{background:#fff;margin:0 auto 10px;display:block;width:100%}.pages{padding:0 8px 20px}.pages i{display:block;background:#fff;border-radius:6px;margin-bottom:10px;overflow:hidden}.pages img{width:100%;display:block}
+#keys{flex:none;display:flex;gap:8px;padding:10px 12px 14px;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line)}#keys .field{flex:1;min-width:190px;height:48px}#keys small{align-self:center;color:var(--dim);font-size:14.5px;padding:0 4px;white-space:nowrap}
+</style></head><body>
+<div class="scroll"><header class="hero"><h1>Files</h1></header><label class="field"><input id="q" placeholder="Find a file" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label>
+<div class="chips" id="kinds"></div><main></main></div>
+<div id="view"><div class="top"></div><div id="body"></div><div id="keys" class="chips"></div></div>
+<script src="shell.js"></script>
+<script>
+const main = $('main'), q = $('#q'), SHOWS = [['', 'All'], ['video', 'Videos'], ['picture', 'Pictures'], ['audio', 'Sound'], ['doc', 'Documents'], ['code', 'Text and code']]
+const ENDS = { '': [], video: KINDS.video, picture: KINDS.picture, audio: KINDS.audio, doc: [KINDS.pdf, KINDS.md, KINDS.office, KINDS.sheet, 'txt html'].join(' '), code: KINDS.text }
+let shows = kept('shows', ''), at = null, list = [], picking = false, V = null, turn = 0
+
+// ---- small pictures, made only for what is on the screen
+const eye = new IntersectionObserver(all => all.forEach(async e => { if (!e.isIntersecting) return; eye.unobserve(e.target); const f = e.target.file; try { const url = await call('picture', f.path, 320); e.target.prepend(mk('img', { src: url, onload: x => e.target.querySelector('svg')?.remove() })) } catch { } }), { rootMargin: '300px' })
+const thumb = (el, f) => { el.append(glyph(f.dir ? 'folder' : KINDG[kind(f.name)])); if (!f.dir && ['video', 'picture', 'pdf'].includes(kind(f.name)) && ending(f.name) != 'svg') { el.file = f; eye.observe(el) } return el }
+const fileRow = (f, all) => { const r = row('', () => f.dir ? folder(f.path) : open(f, all)); r.querySelector('span').append(mk('b', { textContent: f.name }), mk('small', { textContent: f.dir ? 'Folder' : `${when(f.when)} · ${size(f.size)}` })); r.prepend(thumb(mk('div', { className: 'th' }), f)); return r }
+const pictures = all => mk('div', { className: 'pics' }, ...all.map(f => { const b = thumb(mk('button', { ariaLabel: f.name, onclick: () => open(f, all) }), f); if (f.ms) b.append(mk('em', { textContent: clock(f.ms) })); return b }))
+const rows = all => all.length ? card(...all.map(f => fileRow(f, all.filter(x => !x.dir)))) : mk('div', { className: 'none', textContent: 'Nothing here.' })
+
+// ---- the newest, or a folder
+async function recent() {
+  at = null; const n = ++turn, st = state(), words = q.value.trim()
+  if (!st.files) return main.replaceChildren(card(row('Let Shell see your files', () => A.allow('files'), { g: 'folder', sub: 'Then your videos, pictures and downloads show up here', end: 'Allow' })), places(st))
+  try { list = JSON.parse(await call('recent', JSON.stringify(ENDS[shows].length ? [...new Set(ENDS[shows].split(' '))] : []), words, 90)).files } catch (e) { return wrong(e) }
+  if (n != turn) return
+  main.replaceChildren(words || shows ? '' : places(st), words || shows ? '' : cap('Newest'), list.length && (shows == 'video' || shows == 'picture') ? pictures(list) : rows(list))
+}
+const places = st => mk('div', { className: 'places' }, ...[['Downloads', 'down', '/sdcard/Download'], ['Phone', 'cast', '/sdcard'], ['Ubuntu', 'box', st.ubuntu ? st.rootfs + '/root' : ''], ['Shell', 'term', st.home]].filter(x => x[2]).map(([n, g, p]) => mk('button', { onclick: () => folder(p, n) }, glyph(g), n)))
+async function folder(path, name) {
+  const n = ++turn; let r; try { r = JSON.parse(await call('list', path)) } catch (e) { return wrong(e) } if (n != turn) return
+  const top = /^\/(sdcard|storage\/emulated\/0)\/?$/.test(r.path) || r.path == state().home || !r.up; at = r.path; q.value = ''; document.body.classList.remove('finds')
+  const dots = mk('button', { className: 'big soft', textContent: 'Show hidden files', onclick: () => { keep('dots', true); folder(path, name) } }), see = kept('dots') ? r.files : r.files.filter(f => f.name[0] != '.')
+  main.replaceChildren(mk('div', { className: 'crumbs' }, ib('back', 'Back', () => top ? recent() : folder(r.up)), mk('b', { textContent: name || (top ? 'Phone' : r.path.split('/').pop()) }), ib('term', 'Open a terminal here', () => A.run('', `cd '${r.path.replace(/'/g, "'\\''")}'; exec bash -l`))), rows(see), see.length < r.files.length ? dots : ''); $('.scroll').scrollTop = 0
+}
+const paintKinds = () => $('#kinds').replaceChildren(...chips(SHOWS, shows, v => { keep('shows', shows = v); recent() }).children)
+
+// ---- the viewer
+const done = () => { if (!V) return; V.leave && V.leave(); V = null; $('#view').classList.remove('on'); $('#body').replaceChildren(); document.body.classList.remove('viewing') }
+function view(title, o = {}) { if (V && V.leave) V.leave(); V = { title, ...o }; $('#view').classList.add('on'); const b = $('#body'); b.className = ''; b.replaceChildren(); b.scrollTop = 0; $('#view .top').replaceChildren(ib('back', 'Back', done), mk('b', { textContent: title })); $('#keys').replaceChildren(); return b }
+const key = (g, t, f) => mk('button', { onclick: f }, glyph(g), t)
+const askAbout = f => { done(); A.show('claude.html', JSON.stringify({ put: 'About this file: ' + f.path })) }
+function open(f, all = [f]) {
+  if (picking) { picking = false; A.show('claude.html', JSON.stringify({ put: f.path })); return }
+  const k = kind(f.name); if (k == 'audio') { A.play(f.path, f.name.replace(/\.[^.]+$/, '')); return void setTimeout(() => now.open(), 350) }
+  if (k == 'page') return void A.web(f.name, fileUrl(f.path))
+  const b = view(f.name, { f, all: all.filter(x => kind(x.name) == k), k }), i = V.all.findIndex(x => x.path == f.path), step = d => V.all[i + d] && open(V.all[i + d], V.all); V.step = step
+  $('#view .top').append(ib('dots', 'More', () => about(f)))
+  $('#keys').append(...[V.all[i - 1] && ['back', 'Before', () => step(-1)], V.all[i + 1] && ['next', 'Next', () => step(1)], ['spark', 'Ask Claude', () => askAbout(f)], ['share', 'Send', () => A.openWith(f.path, true)], ['eye', 'Other app', () => A.openWith(f.path, false)]].filter(Boolean).map(x => key(...x)));
+  ({ video, picture, pdf, zip: inside, office: other, other }[k] || text)(f, b)
+}
+function about(f) {
+  sheet(head(f.name), mk('p', { className: 't', textContent: `${size(f.size)} · ${new Date(f.when).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}\n${f.path}` }), card(row('Copy where it is', () => { A.copy(f.path); shut() }, { g: 'copy' }), row('Show its folder', () => { shut(); done(); folder(f.path.replace(/\/[^/]*$/, '') || '/') }, { g: 'folder' }), row('Read it as text', () => { shut(); const b = view(f.name, { f, all: [f] }); text(f, b) }, { g: 'doc' }), row('Delete it', () => sure('Delete this file?', f.name + '\nThis cannot be undone.', 'Delete it', async () => { try { await call('exec', `rm -f -- '${f.path.replace(/'/g, "'\\''")}'`); done(); at ? folder(at) : recent() } catch (e) { wrong(e) } }), { g: 'x', cls: 'red' })))
+}
+
+function video(f, b) {
+  b.classList.add('dark', 'fit'); const v = mk('video', { src: fileUrl(f.path), controls: true, autoplay: true, playsInline: true }), place = 'at:' + f.path, was = kept(place, 0); b.append(v)
+  v.onloadedmetadata = () => { if (was > 5 && was < v.duration - 8) v.currentTime = was }; v.onended = () => { localStorage.removeItem(place); if (kept('next')) V && V.step(1) }; const save = () => v.currentTime > 5 && !v.ended && keep(place, v.currentTime)
+  v.onpause = save; v.onplay = () => A.awake(true); v.onerror = () => { b.classList.remove('dark', 'fit'); b.replaceChildren(mk('div', { className: 'none', textContent: 'This phone cannot show this kind of video here.' }), mk('div', { style: 'padding:0 16px' }, big('Open it in another app', () => A.openWith(f.path, false)))) }
+  V.leave = () => { save(); A.awake(false); A.wide(false); v.pause(); v.removeAttribute('src'); v.load() }; V.rest = () => v.pause()
+  const speeds = [1, 1.25, 1.5, 2, .75], sp = key('wave', 'Speed 1×', () => { v.playbackRate = speeds[(speeds.indexOf(v.playbackRate) + 1) % speeds.length]; sp.lastChild.textContent = `Speed ${v.playbackRate}×` }), full = key('screen', 'Full screen', () => v.requestFullscreen())
+  $('#keys').prepend(full, sp); words(f, v)
+}
+document.addEventListener('fullscreenchange', () => { const v = $('#body video'); A.wide(!!document.fullscreenElement && v && v.videoWidth > v.videoHeight) })
+// Subtitles that lie beside the video with the same name
+async function words(f, v) {
+  try {
+    const dir = f.path.replace(/\/[^/]*$/, ''), stem = f.name.replace(/\.[^.]+$/, ''), s = JSON.parse(await call('list', dir)).files.find(x => x.name.startsWith(stem) && /\.(srt|vtt)$/i.test(x.name)); if (!s || !V || V.f != f) return
+    const t = JSON.parse(await call('text', s.path)).text, track = v.addTextTrack('subtitles', 'Subtitles', 'en'), sec = x => x.replace(',', '.').split(':').reduce((a, n) => a * 60 + +n, 0)
+    for (const m of t.replace(/\r/g, '').matchAll(/((?:\d+:)?\d+:\d+[.,]\d+)\s*-->\s*((?:\d+:)?\d+:\d+[.,]\d+).*\n([\s\S]*?)(?=\n\n|\n*$)/g)) track.addCue(new VTTCue(sec(m[1]), sec(m[2]), m[3]))
+    const b = key('chat', 'Subtitles on', () => { track.mode = track.mode == 'showing' ? 'hidden' : 'showing'; b.lastChild.textContent = track.mode == 'showing' ? 'Subtitles on' : 'Subtitles off' }); track.mode = 'showing'; $('#keys').prepend(b)
+  } catch { }
+}
+
+async function picture(f, b) {
+  b.classList.add('dark', 'fit'); const img = mk('img', { alt: f.name }), native = /^(jpe?g|png|gif|webp|svg|bmp|avif)$/.test(ending(f.name)); b.append(img)
+  const small = async () => { try { img.src = await call('picture', f.path, 2400) } catch (e) { b.classList.remove('dark', 'fit'); b.replaceChildren(mk('div', { className: 'none', textContent: 'This picture cannot be shown.' })) } }
+  if (native && f.size < 25e6) { img.onerror = () => { img.onerror = null; small() }; img.src = fileUrl(f.path) } else small()
+  // two fingers or a double tap: closer; one finger: move, or the next picture when it is not enlarged
+  let s = 1, x = 0, y = 0, down = new Map, d0 = 0, s0 = 1, cx = 0, cy = 0, x0 = 0, y0 = 0, tapped = 0, moved = false
+  const put = () => { img.style.transform = `translate(${x}px,${y}px) scale(${s})` }, zoom = (to, px, py) => { const r = img.getBoundingClientRect(), k = to / s; x += (px - r.left) * (1 - k); y += (py - r.top) * (1 - k); s = to; if (s <= 1.01) { s = 1; x = y = 0 } put() }
+  b.onpointerdown = e => { down.set(e.pointerId, e); moved = false; x0 = e.clientX; y0 = e.clientY; if (down.size == 2) { const [p, o] = [...down.values()]; d0 = Math.hypot(p.clientX - o.clientX, p.clientY - o.clientY); s0 = s } }
+  b.onpointermove = e => {
+    const p = down.get(e.pointerId); if (!p) return; if (Math.hypot(e.clientX - x0, e.clientY - y0) > 8) moved = true
+    if (down.size == 1 && s > 1) { x += e.clientX - p.clientX; y += e.clientY - p.clientY; put() }
+    down.set(e.pointerId, e); if (down.size == 2) { const [a, o] = [...down.values()]; cx = (a.clientX + o.clientX) / 2; cy = (a.clientY + o.clientY) / 2; zoom(Math.min(8, Math.max(1, s0 * Math.hypot(a.clientX - o.clientX, a.clientY - o.clientY) / d0)), cx, cy) }
+  }
+  b.onpointerup = b.onpointercancel = e => { const two = down.size > 1; down.delete(e.pointerId); if (two || e.type == 'pointercancel') return; const dx = e.clientX - x0; if (s == 1 && Math.abs(dx) > 70 && Math.abs(e.clientY - y0) < 90) return V.step(dx < 0 ? 1 : -1); if (!moved) { if (e.timeStamp - tapped < 300) { zoom(s > 1 ? 1 : 2.5, e.clientX, e.clientY); tapped = 0 } else tapped = e.timeStamp } }
+  V.leave = () => { b.onpointerdown = b.onpointermove = b.onpointerup = b.onpointercancel = null }
+}
+
+async function pdf(f, b) {
+  const w = Math.min(1600, Math.round(innerWidth * devicePixelRatio)), wrap = mk('div', { className: 'pages' }), n = mk('small'), mineV = V; b.append(wrap)
+  try {
+    const one = JSON.parse(await call('pdf', f.path, 0, w)); if (V != mineV) return
+    const seen = new IntersectionObserver(all => all.forEach(async e => { const p = e.target; if (e.isIntersecting && !p.firstChild) { try { const r = JSON.parse(await call('pdf', f.path, p.n, w)); if (!p.firstChild) p.append(mk('img', { src: r.url })); p.style.aspectRatio = r.w + '/' + r.h } catch { } } else if (!e.isIntersecting && p.firstChild) p.replaceChildren() }), { root: b, rootMargin: '1500px' })
+    for (let i = 0; i < one.pages; i++) { const p = mk('i'); p.n = i; p.style.aspectRatio = one.w + '/' + one.h; wrap.append(p); seen.observe(p) }
+    const tell = () => { let i = 0; while (i < one.pages - 1 && wrap.children[i + 1].offsetTop < b.scrollTop + b.clientHeight / 2) i++; n.textContent = `Page ${i + 1} of ${one.pages}` }; b.onscroll = tell; tell(); $('#keys').prepend(n); V.leave = () => { b.onscroll = null; seen.disconnect() }
+  } catch (e) { b.append(mk('div', { className: 'none', textContent: String(e.text || e) })) }
+}
+
+const table = (s, by) => { const out = [[]]; let c = '', on = false; for (let i = 0; i < s.length && out.length < 1500; i++) { const x = s[i]; if (on) { if (x == '"') { if (s[i + 1] == '"') { c += '"'; i++ } else on = false } else c += x } else if (x == '"') on = true; else if (x == by) { out.at(-1).push(c); c = '' } else if (x == '\n') { out.at(-1).push(c.replace(/\r$/, '')); c = ''; out.push([]) } else c += x } out.at(-1).push(c); return out.filter(r => r.length > 1 || r[0]) }
+async function text(f, b) {
+  let r; const mineV = V; try { r = JSON.parse(await call('text', f.path)) } catch (e) { b.append(mk('div', { className: 'none', textContent: String(e.text || e) })); return } if (V != mineV) return
+  if (r.binary) return other(f, b); const k = kind(f.name)
+  if (k == 'md') b.append(mk('div', { className: 'md sel', innerHTML: md(r.text) }))
+  else if (k == 'sheet') { const t = table(r.text, ending(f.name) == 'tsv' || !r.text.split('\n')[0].includes(',') && r.text.includes('\t') ? '\t' : r.text.split('\n')[0].split(';').length > r.text.split('\n')[0].split(',').length ? ';' : ','); b.append(mk('div', { className: 'tab sel', style: 'margin:0 12px 30px', innerHTML: `<table>${t.map((x, i) => `<tr>${x.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table>` })) }
+  else b.append(mk('pre', { className: 't sel', innerHTML: colour(r.text) }))
+  finder(b); const edit = key('edit', 'Change it', () => { const a = mk('textarea', { value: r.text, spellcheck: false }); b.replaceChildren(a); $('#keys').replaceChildren(key('ok', 'Save', async () => { try { await call('save', f.path, a.value); open(f, mineV.all) } catch (e) { wrong(e) } }), key('x', 'Leave it as it was', () => open(f, mineV.all))); a.focus() }); if (!r.cut) $('#keys').prepend(edit); else $('#keys').prepend(mk('small', { textContent: 'Only its first 2 MB' }))
+}
+// Words in the text: how often, and from one to the next
+function finder(b) {
+  const plain = [...b.childNodes].map(n => n.cloneNode(true)), i = mk('input', { placeholder: 'Find', autocapitalize: 'off', enterkeyhint: 'search' }), n = mk('small'), go = d => { const m = b.querySelectorAll('mark'); if (!m.length) return; b.querySelector('mark.at')?.classList.remove('at'); at0 = (at0 + d + m.length) % m.length; m[at0].classList.add('at'); m[at0].scrollIntoView({ block: 'center' }); n.textContent = `${at0 + 1} of ${m.length}` }; let at0 = -1, t
+  i.oninput = () => { clearTimeout(t); t = setTimeout(() => { b.replaceChildren(...plain.map(x => x.cloneNode(true))); at0 = -1; n.textContent = ''; if (i.value.trim().length > 1) { light(b, i.value); if (b.querySelector('mark')) go(1); else n.textContent = 'Not there' } }, 220) }; i.onkeydown = e => { if (e.key == 'Enter') go(1) }
+  $('#keys').prepend(mk('label', { className: 'field' }, glyph('search'), i), n, ib('up', 'The one before', () => go(-1)), ib('down', 'The next one', () => go(1)))
+}
+async function inside(f, b) { const p = `'${f.path.replace(/'/g, "'\\''")}'`; try { const t = await call('exec', /^(zip|apk|jar)$/.test(ending(f.name)) ? `unzip -l ${p}` : `tar tvf ${p} | head -n 3000`); b.append(mk('pre', { className: 't sel', textContent: t })); finder(b) } catch (e) { other(f, b) } }
+const other = (f, b) => b.append(mk('div', { className: 'none' }, glyph(KINDG[kind(f.name)] || 'box'), mk('p', { style: 'margin:14px 0 22px', textContent: 'Shell cannot show this kind of file itself.' }), big('Open it in another app', () => A.openWith(f.path, false))))
+
+// ---- what others send here: a path, a text to read, or the wish to pick a file
+async function takeIn(m) {
+  let o; try { o = JSON.parse(m) } catch { o = null }
+  if (o && o.pick) { picking = true; done(); recent(); return note('Pick a file', 'Tap the file that Claude should have.') }
+  if (o && o.text != null) { const b = view(o.title || 'Text', {}); b.append(mk('pre', { className: 't sel', textContent: o.text })); finder(b); $('#keys').append(key('copy', 'Copy all', () => A.copy(o.text)), key('share', 'Send', () => A.share(o.title || 'Text', o.text)), key('spark', 'Ask Claude', () => { done(); A.show('claude.html', JSON.stringify({ put: o.text.slice(-12000) })) })); if (o.end !== false) b.scrollTop = 1e9; return }
+  try { const f = JSON.parse(await call('about', m)); f.dir ? (done(), folder(f.path)) : open(f) } catch (e) { wrong(e) }
+}
+let wait; q.oninput = () => { clearTimeout(wait); wait = setTimeout(recent, 220) }; q.onkeydown = e => e.key == 'Enter' && q.blur()
+window.goBack = () => { if (document.body.classList.contains('up')) { shut(); return true } if (document.fullscreenElement) { document.exitFullscreen(); return true } if (V) { done(); return true } if (at || q.value) { q.value = ''; recent(); return true } if (picking) { picking = false; A.show('claude.html', ''); return true } return false }
+page.on = { shown() { const m = A.take(); if (m) takeIn(m); else if (!V) at ? folder(at) : recent() }, hidden() { V && V.rest && V.rest() }, behind() { V && V.rest && V.rest() } }; page.again = () => { done(); q.value = ''; recent(); $('.scroll').scrollTop = 0 }
+$('.hero').append(ib('wand', 'Change this app', () => changer())); $('label.field').prepend(glyph('search')); nav('files.html'); paintKinds(); { const m = A.take(); recent(); if (m) takeIn(m) }
+</script></body></html>

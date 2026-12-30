@@ -1,0 +1,12 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# adb-on       links adb to this phone: "adb shell" and the rest work after that
+# adb-on off   ends it, and turns wireless debugging off again if Shell had turned it on
+P=/data/data/home.shell/files/usr
+if [ "$1" = off ]; then am broadcast -n home.shell/com.termux.app.home.PhoneLink\$Receiver -a off >/dev/null; exit; fi
+[ -f "$HOME/.android/linked" ] || { echo "Link it once first: Shell > Home > More > Phone control."; exit 1; }
+am broadcast -n home.shell/com.termux.app.home.PhoneLink\$Receiver -a on >/dev/null
+for _ in $(seq 40); do
+	adb devices 2>/dev/null | grep -q '	device$' && { echo "Linked: try  adb shell"; exit 0; }
+	sleep 0.5
+done
+echo "Not linked. Wireless debugging needs Wi-Fi; Shell > Home > More > Phone control links it again."; exit 1

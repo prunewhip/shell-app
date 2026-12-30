@@ -1,0 +1,347 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Claude</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src file: 'unsafe-inline';style-src file: 'unsafe-inline';img-src file: data: blob:;font-src file:">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<link rel="stylesheet" href="shell.css">
+<!-- Claude Code as a chat. chat.py runs it and keeps the text of every chat; nothing is started until it is needed:
+     the list shown first is the one from last time, and Claude itself starts with the first message. -->
+<style>
+body{display:flex;flex-direction:column}.dock{display:none}#low{order:2}#now{order:1;position:relative;left:0;right:0;bottom:0;margin:0 12px 8px;flex:none}nav{order:3;position:relative;left:0;right:0;bottom:0;margin:0 12px 12px;flex:none;box-shadow:inset 0 1px 0 var(--shine)}
+#title{flex:1;min-width:0;height:50px;padding:0 6px;border-radius:16px;text-align:center}#title b{display:block;font-weight:600;font-size:16.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#title small{color:var(--dim);font-size:13px;display:block}
+#log{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:6px 20px 22px;position:relative}
+.you{margin:22px 0 20px 12%;display:flex;flex-direction:column;align-items:flex-end}.you>div{background:var(--card2);border-radius:22px 22px 7px 22px;padding:12px 17px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;font-size:16.5px;box-shadow:inset 0 1px 0 var(--shine)}.you .long{max-height:210px;overflow:hidden;-webkit-mask:linear-gradient(#000 70%,#0000)}.you button{color:var(--dim);height:44px;font-size:14.5px;padding:0 6px}
+.cl{margin:0 0 10px}.acts{display:flex;margin:-4px 0 10px -12px;color:var(--dim)}.acts .ib{width:46px;height:46px}.acts .ib svg{width:20px;height:20px}.acts .on{color:var(--clay)}.acts time{align-self:center;font-size:13.5px;margin-left:6px}
+.steps{margin:2px 0 14px}.steps .sum{display:flex;align-items:center;gap:10px;min-height:46px;max-width:100%;color:var(--dim);font-size:15px}.steps .sum span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.steps .sum svg{width:18px;height:18px;transition:transform .2s}.steps.open .sum .ch{transform:rotate(90deg)}
+.steps .list{display:none;border-left:2px solid var(--card3);margin-left:8px;padding-left:14px}.steps.open .list{display:block}
+.st>button{display:flex;gap:10px;align-items:center;width:100%;min-height:46px;font-size:15px;color:var(--dim)}.st>button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st i{width:9px;height:9px;border-radius:5px;background:var(--clay);flex:none}.st.ok i{background:var(--good)}.st.no i{background:var(--bad)}
+.st pre{font:13.5px/1.55 var(--mono);letter-spacing:0;background:var(--code);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:9px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#st{display:none;align-items:center;gap:11px;color:var(--dim);font-size:15.5px;min-height:46px}.busy #st{display:flex}#st span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#st small{margin-left:auto;font-size:14px;font-variant-numeric:tabular-nums}
+.spark{color:var(--clay);width:27px;height:27px;flex:none}.spark svg{width:100%;height:100%;stroke-width:2.2}.busy #st .spark{animation:turn 3.2s linear infinite}
+.line{color:var(--dim);font-size:15px;text-align:center;padding:4px 16px 16px}.line button{color:var(--clay);font-weight:600;min-height:46px;padding:0 10px}.err{background:var(--card);border:1px solid var(--bad);border-radius:20px;padding:15px 17px;margin:4px 0 16px;white-space:pre-wrap;overflow-wrap:anywhere}.err button{display:block;color:var(--clay);font-weight:600;min-height:46px;margin-top:4px}
+#hi{padding:8vh 0 0;text-align:center}#hi>.orb{width:76px;height:76px;margin:0 auto 22px;animation:rise .7s var(--ease)}#hi>.orb svg{width:36px;height:36px}#hi h1{font-weight:600;font-size:33px;line-height:1.2;letter-spacing:-.034em;margin-bottom:26px;animation:rise .7s .05s var(--ease) backwards}@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.96)}}
+#hi .chips{flex-wrap:wrap;justify-content:center;margin-bottom:26px;animation:rise .7s .1s var(--ease) backwards}#hi .card{text-align:left;animation:rise .7s .15s var(--ease) backwards}body.glow{background:radial-gradient(120% 60% at 50% 26%,var(--glow),#0000) var(--bg)}
+#low{flex:none;padding:0 12px 10px;position:relative}#down{position:absolute;right:16px;top:-56px;background:var(--card2);box-shadow:var(--lift);opacity:0;pointer-events:none;transition:opacity .2s}#down.on{opacity:1;pointer-events:auto}
+#box{display:block;border-radius:28px;padding:6px;min-height:0}#box textarea{display:block;width:100%;max-height:34vh;min-height:46px;padding:11px 12px 6px;line-height:1.4;overflow-y:auto;scrollbar-width:none}
+#tools{display:flex;align-items:center;gap:2px}#mode{height:46px;padding:0 13px;border-radius:23px;color:var(--dim);font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#tools .gap{flex:1}
+#pics{display:flex;gap:8px;padding:6px 6px 0;overflow-x:auto}#pics:empty{display:none}#pics button{position:relative;flex:none}#pics img{display:block;width:68px;height:68px;object-fit:cover;border-radius:14px}#pics svg{position:absolute;right:4px;top:4px;width:24px;height:24px;background:#000b;border-radius:12px;padding:5px;color:#fff}
+#ask{display:none;background:var(--card);border:1px solid var(--clay);border-radius:26px;padding:18px 16px 16px;margin-bottom:10px;max-height:62vh;overflow-y:auto;box-shadow:var(--lift);animation:rise .3s var(--ease)}#ask.on{display:block}#ask h4{font-size:19px;line-height:1.3;letter-spacing:-.02em;font-weight:600;margin-bottom:3px}#ask p{color:var(--dim);margin-bottom:12px;overflow-wrap:anywhere}
+#ask pre{font:14px/1.55 var(--mono);letter-spacing:0;background:var(--code);border-radius:14px;padding:12px 14px;max-height:170px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:12px}#ask .row{background:var(--card2);border:0;border-radius:16px;margin-bottom:8px}#ask .row.on{outline:2px solid var(--clay)}#ask input{width:100%;height:52px;background:var(--card2);border-radius:16px;padding:0 16px;margin-bottom:10px;user-select:text;-webkit-user-select:text}#ask .link{width:100%;height:48px;text-align:center;color:var(--dim);font-weight:500}
+#side{position:fixed;inset:0 12% 0 0;background:var(--bar);transform:translateX(-103%);transition:transform .3s var(--ease);z-index:11;display:flex;flex-direction:column;padding:12px 12px 0;visibility:hidden;border-right:1px solid var(--line)}#veil{position:fixed;inset:0;background:#000000a6;opacity:0;pointer-events:none;transition:opacity .22s;z-index:10}
+.side #side{transform:none;visibility:visible}.side #veil{opacity:1;pointer-events:auto}#side .field{flex:none;margin-bottom:10px;padding-right:0}#side .big{flex:none;margin-bottom:8px}#list{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;margin:0 -6px;padding:4px 6px 20px}
+#list h2{padding:18px 8px 6px}.ch1{display:flex;align-items:center;border-radius:16px}.ch1.now{background:var(--card2)}.ch1>button:first-child{flex:1;min-width:0;padding:10px 8px;min-height:56px}.ch1 b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ch1 small{display:block;color:var(--dim);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ch1 .ib{color:var(--dim)}.hit small{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+#use{flex:none;display:flex;gap:16px;padding:12px 8px 16px;border-top:1px solid var(--line);color:var(--dim);font-size:14px}#use:empty{display:none}#use div{flex:1}#use i{display:block;height:6px;border-radius:3px;background:var(--card3);margin-top:7px;overflow:hidden}#use i::after{content:"";display:block;height:100%;width:var(--w);background:var(--clay);border-radius:3px}
+#read{position:fixed;inset:0;background:var(--bg);z-index:12;display:none;flex-direction:column}#read.on{display:flex}#read .top b{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#read .field{margin:0 12px 8px;flex:none}#text{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:4px 20px 30px}#read>.big{width:auto;margin:10px 12px 14px;flex:none}
+.sa{padding:16px 0;border-top:1px solid var(--line)}.sa:first-child{border-top:0}.sa h5{font-size:14px;color:var(--dim);font-weight:600;margin-bottom:6px}.sa.you1 .md{font-family:var(--sans);font-size:16.5px}.sa.at h5{color:var(--clay)}
+#talk{position:fixed;inset:0;background:radial-gradient(120% 70% at 50% 42%,#4a332a,#171716 70%);color:#faf9f5;z-index:15;display:none;flex-direction:column;align-items:center;text-align:center;padding:18px 24px 34px}#talk.on{display:flex}
+#talk p{font-size:21px;font-weight:500;line-height:1.45;letter-spacing:-.015em;max-height:30vh;overflow-y:auto;scrollbar-width:none;min-height:62px;overflow-wrap:anywhere}#talk small{color:#cfcabd;font-size:16px;min-height:50px;display:block;padding-top:14px}
+#orb{flex:1;display:grid;place-items:center;width:100%;position:relative}#orb i{grid-area:1/1;width:196px;height:196px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffe9dc,#f2a583 34%,#cb6640 68%,#8c3d23);box-shadow:0 0 80px #e8926f70,inset 0 2px 0 #ffffff66,inset -10px -14px 40px #6d2c1773;transform:scale(calc(.86 + var(--l,0)*.3));transition:transform .09s linear}
+#orb i+i{background:none;border:2px solid #f2a583;box-shadow:none;opacity:.35;transform:scale(calc(.98 + var(--l,0)*.62))}#talk.think #orb i{animation:breathe 1.9s ease-in-out infinite}#talk.speak #orb i{animation:breathe .9s ease-in-out infinite}#talk.rest #orb i{filter:saturate(.35) brightness(.7)}@keyframes breathe{50%{transform:scale(1.05)}}
+#talk .keys{display:flex;gap:24px}#talk .keys button{width:68px;height:68px;border-radius:34px;background:#ffffff24}#talk .keys svg{width:28px;height:28px}#talk .keys .end{background:var(--fill)}
+</style></head><body>
+<div class="top"><button id="menu" class="ib" aria-label="Your chats"></button><button id="title"><b>Claude</b><small></small></button><button id="fresh" class="ib" aria-label="New chat"></button></div>
+<div id="log"><div id="top"></div><div id="msgs"></div><div id="st"><div class="spark"></div><span></span><small></small></div></div>
+<div id="low"><button id="down" class="ib" aria-label="To the end"></button><div id="ask" role="alertdialog"></div>
+<div id="box" class="ask"><div id="pics"></div><textarea id="in" rows="1" placeholder="Ask Claude to do anything" autocapitalize="sentences"></textarea>
+<div id="tools"><button id="add" class="ib" aria-label="Add pictures or a file"></button><button id="mode"></button><span class="gap"></span><button id="mic" class="ib" aria-label="Speak instead of typing"></button><button id="go" class="orb"></button></div></div></div>
+<input id="file" type="file" accept="image/*" multiple hidden>
+<div id="veil"></div><div id="side"><label class="field"><input id="q" placeholder="Search everything that was said" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label><button class="big" id="new2">New chat</button><div id="list"></div><div id="use"></div></div>
+<div id="read"><div class="top"></div><label class="field"><input id="rq" placeholder="Find in this chat" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label><div id="text" class="sel"></div><button class="big" id="goon">Go on with this chat</button></div>
+<div id="talk"><div id="orb"><i></i><i></i></div><p></p><small></small><div class="keys"></div></div>
+<script src="shell.js"></script>
+<script>
+const chat = (m, p, b) => call('chat', m, p, b ? JSON.stringify(b) : '').then(JSON.parse)
+const set = { mode: 'default', model: '', effort: '', ...mine('claude.json', {}) }, saveSet = () => { A.write('claude.json', JSON.stringify(set)); paintMode() }
+const MODES = { default: ['Ask first', 'Claude asks before it changes or runs something'], acceptEdits: ['Edit files freely', 'It still asks before it runs commands'], auto: ['Auto', 'It decides itself what is safe, and asks for the rest'], plan: ['Plan only', 'It looks and makes a plan, and changes nothing'] }
+const MODELS = { '': ['Usual model', 'What Claude Code is set to'], opus: ['Opus', 'For the hardest work'], sonnet: ['Sonnet', 'Quick and strong'], haiku: ['Haiku', 'The fastest, and light on your limits'], fable: ['Fable', 'The largest'] }
+const EFFORT = { '': 'Usual effort', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Most' }
+const log = $('#log'), msgs = $('#msgs'), box = $('#in')
+let C = { id: null, title: '' }, run = null, seen = 0, busy = false, pending = 0, live = null, group = null, began = 0, before = 0, pics = [], asks = [], chats = kept('chats', []), limits = kept('limits', {}), jobs = 0, lastText = '', warm = false
+
+// ---- drawing a chat
+const near = () => log.scrollHeight - log.scrollTop - log.clientHeight < 130
+const bottom = () => { log.scrollTop = log.scrollHeight }
+const keepLow = f => { const low = near(); f(); if (low) bottom() }
+log.onscroll = () => $('#down').classList.toggle('on', !near())
+function youEl(text, n) {
+  const d = mk('div', { textContent: text || (n > 1 ? n + ' pictures' : 'A picture') }), w = mk('div', { className: 'you' }, d); d.classList.add('sel')
+  if (text && n) w.append(mk('small', { textContent: n > 1 ? `with ${n} pictures` : 'with a picture', style: 'color:var(--dim);padding:4px 6px 0' }))
+  if (text.length > 700 || text.split('\n').length > 12) { d.classList.add('long'); w.append(mk('button', { textContent: 'Show all', onclick: e => { const all = d.classList.toggle('long'); e.target.textContent = all ? 'Show all' : 'Show less' } })) }
+  return w
+}
+function claudeEl(text, at) {
+  const w = mk('div', { className: 'cl' }), b = mk('div', { className: 'md sel' }); w.append(b); w.text = text || ''; w.body = b
+  if (text) { b.innerHTML = md(text); w.append(acts(w, at)) }
+  return w
+}
+const acts = (w, at) => mk('div', { className: 'acts' }, ib('copy', 'Copy', e => { A.copy(w.text); tick(e.currentTarget) }), ib('say', 'Read aloud', e => aloud.toggle(w.text, e.currentTarget)), at ? mk('time', { textContent: when(at) }) : null)
+const tick = b => { b.innerHTML = svg('ok'); setTimeout(() => b.innerHTML = svg('copy'), 1300) }
+const groupEl = () => { const l = mk('div', { className: 'list' }), s = mk('button', { className: 'sum' }), g = mk('div', { className: 'steps' }, s, l); s.onclick = () => g.classList.toggle('open'); s.append(glyph('next'), mk('span')); s.firstChild.classList.add('ch'); g.list = l; g.sum = s.lastChild; return g }
+function stepEl(e) {
+  const w = mk('div', { className: 'st' + (e.ok === true ? ' ok' : e.ok === false ? ' no' : '') }); w.out = e.out || ''; w.e = e
+  w.append(mk('button', { onclick: () => { const p = w.querySelectorAll('pre'); if (p.length) p.forEach(x => x.remove()); else w.append(mk('pre', { textContent: e.detail || '', className: 'sel' }), ...(w.out ? [mk('pre', { textContent: w.out, className: 'sel' })] : [])) } }, mk('i'), mk('span', { textContent: e.about })))
+  return w
+}
+const sumUp = g => { const n = g.list.children.length; g.sum.textContent = n == 1 ? g.list.firstChild.querySelector('span').textContent : `${n} steps · ${g.list.lastChild.querySelector('span').textContent}` }
+// What Claude made in the app stays in the chat as a card to open
+const MADE = { mcp__shell__make_podcast: ['pod', 'Podcast', 'PodcastActivity'], mcp__shell__make_lesson: ['learn', 'Lesson', 'LearnActivity'] }
+const madeEl = e => { const [g, what, to] = MADE[e.name]; return card(row(e.about.replace(/^\w+: /, ''), () => now.all().some(x => x.kind == 'play' || x.kind == 'make') ? now.open() : A.screen(VOX + to), { g, sub: what + ' made by Claude', end: 'Open' })) }
+function build(items) {
+  const out = []; let g = null, made = []
+  const cards = () => { out.push(...made.map(madeEl)); made = [] }
+  for (const i of items) {
+    if (i.k == 'step') { if (i.name == 'AskUserQuestion') continue; if (!g) out.push(g = groupEl()); g.list.append(stepEl(i)); if (MADE[i.name] && i.ok) made.push(i) }
+    else { g = null; cards(); out.push(i.k == 'you' ? youEl(i.text, i.pictures) : claudeEl(i.text, i.when)) }
+  }
+  cards(); out.forEach(x => x.list && sumUp(x)); return out
+}
+function hello() {
+  const h = new Date().getHours(), last = chats.filter(c => !c.textOnly).slice(0, 3), orb = mk('button', { className: 'orb', innerHTML: svg('spark'), ariaLabel: 'Talk with Claude', onclick: () => talk.open() })
+  return mk('div', { id: 'hi' }, orb, mk('h1', { textContent: h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }),
+    mk('div', { className: 'chips' }, ...[['pod', 'Make a podcast', () => makers.podcast()], ['learn', 'Make a lesson', () => makers.lesson()], ['wand', 'Change this app', () => changer()], ['wave', 'Talk', () => talk.open()]].map(([g, n, f]) => mk('button', { onclick: f }, glyph(g), n))),
+    last.length ? card(...last.map(c => row(c.title, () => openChat(c), { g: 'chat', sub: when(c.when * 1000) }))) : null)
+}
+const fill = (...k) => { msgs.replaceChildren(...k); document.body.classList.toggle('glow', !!$('#hi')) }
+
+// ---- which chat
+function paintTitle() { $('#title b').textContent = C.title || 'Claude'; $('#title small').textContent = C.id ? 'Tap for more' : MODELS[set.model]?.[0] || '' }
+function paintMode() { $('#mode').textContent = [MODES[set.mode][0], set.model && MODELS[set.model][0], set.effort && EFFORT[set.effort]].filter(Boolean).join(' · '); paintTitle() }
+function leave() { if (run) A.follow('', 0); run = null; live = group = null; pending = 0; asks = []; drawAsk(); jobs = 0; setBusy(false); aloud.stop() }
+function newChat() { leave(); C = { id: null, title: '' }; before = 0; keep('open', null); fill(hello()); paintTitle(); document.body.classList.remove('side'); log.scrollTop = 0 }
+async function openChat(c) {
+  if (c.textOnly) return reader(c)
+  leave(); C = { id: c.id, title: c.title }; before = 0; fill(mk('div', { className: 'line', textContent: 'Opening…' })); paintTitle(); document.body.classList.remove('side'); $('#read').classList.remove('on')
+  try {
+    const r = await chat('GET', '/chat?id=' + c.id); if (C.id != c.id) return
+    let items = r.items
+    if (r.run) { let n = r.yous || 1, i = items.length; while (i > 0 && n > 0) if (items[--i].k == 'you') n--; items = n ? items : items.slice(0, i) } // the running turn comes with its events
+    before = r.before; fill(...build(items)); bottom(); keep('open', { ...C, at: Date.now() })
+    if (r.run) { run = r.run; seen = r.turn; setBusy(true); A.follow(run, seen) }
+    requestAnimationFrame(bottom)
+  } catch (e) { trouble(e) }
+}
+new IntersectionObserver(async e => {
+  if (!e[0].isIntersecting || !before || log.loading) return
+  log.loading = true; const id = C.id
+  try { const r = await chat('GET', `/chat?id=${id}&before=${before}`); if (C.id == id) { before = r.before; const h = log.scrollHeight, t = log.scrollTop; msgs.prepend(...build(r.items)); log.scrollTop = t + log.scrollHeight - h } } catch { before = 0 }
+  log.loading = false
+}, { root: log, rootMargin: '500px' }).observe($('#top'))
+
+// ---- what goes wrong with the line to Claude
+function trouble(e) {
+  const t = e && e.code === 0 ? e.text : ''
+  if (!t) { fail(e && e.text || e); return }
+  setBusy(false)
+  const st = state(), w = mk('div', { id: 'hi' }, mk('div', { className: 'orb', innerHTML: svg('spark') })), again = big('Try again', () => { fill(hello()); connect() })
+  if (t == 'none') {
+    const code = mk('input', { inputMode: 'numeric', placeholder: '6 digits', maxLength: 7, style: 'font-size:25px;letter-spacing:4px' })
+    w.append(mk('h1', { textContent: 'Where is your Claude?' }), card(mk('label', {}, 'It lives in Termux: type the code it shows there', code), row('How do I get the code?', () => note('Code from Termux', 'In Termux, type\n\nchats link\n\nand it shows 6 digits. Or ask Claude there: “link yourself to Shell”.'))), big('Link', async () => { try { await call('pair', code.value.replace(/\D/g, '')); fill(hello()); connect() } catch (x) { note('Not linked', x.code === 0 ? (x.text == 'asleep' ? 'Claude in Termux is not listening. Type “chats link” there first.' : 'The line broke. Try once more.') : JSON.parse(x.text).error) } }), mk('div', { style: 'height:22px' }),
+      card(row('Put a new Claude in this app', () => sure('A new Claude, here', `This gets Ubuntu and Claude Code from their own sites and puts them inside Shell (about 1.5 GB; ${(st.free / 1e9).toFixed(1)} GB is free). At the end you sign in once.`, 'Set it up', () => A.run('Claude', 'claude-setup')), { g: 'box', sub: 'Then Shell needs no other app' })))
+  } else w.append(mk('h1', { textContent: { asleep: 'Claude is asleep in Termux', stranger: 'Something else answers there', failed: 'Claude did not start' }[t] || 'The line broke' }), mk('p', { style: 'color:var(--dim);margin-bottom:22px', textContent: { asleep: 'Open Termux once and type “chats link”. When your Ubuntu has moved into Shell this is not needed.', stranger: 'Another program uses Claude’s place on this phone, so Shell told it nothing.', failed: 'Ubuntu may still be starting.' }[t] || 'What you sent may or may not have arrived.' }), again)
+  fill(w)
+}
+function fail(t, text) { keepLow(() => msgs.append(mk('div', { className: 'err' }, String(t || 'It stopped without a reason.'), text ? mk('button', { textContent: 'Put my message back', onclick: e => { box.value = text; grow(); e.target.closest('.err').remove() } }) : ''))) }
+async function connect() { try { chats = await chat('GET', '/chats'); keep('chats', chats.slice(0, 40)); warm = true; if ($('#hi') && !C.id) fill(hello()); if (document.body.classList.contains('side')) drawList() } catch (e) { if (!C.id || !msgs.children.length) trouble(e) } }
+
+// ---- sending
+async function send(text, spokenTo) {
+  text = text.trim(); const p = pics; if (!text && !p.length) return
+  if ($('#hi')) fill()
+  pics = []; drawPics(); msgs.append(youEl(text, p.length)); bottom(); pending++; group = null
+  if (!C.id) { C.title = text.split('\n')[0].slice(0, 80) || 'Pictures'; paintTitle() }
+  if (!busy) { began = Date.now(); setBusy(true) } status(busy && pending > 1 ? 'Read next' : 'Starting')
+  const at = C
+  try {
+    const r = await chat('POST', '/send', { chat: C.id, text, pictures: p, mode: set.mode, model: set.model, effort: set.effort, voice: !!spokenTo })
+    if (C != at) return
+    if (r.copy) msgs.append(mk('div', { className: 'line', textContent: 'This chat is also open in a terminal, so this goes on in a copy of it.' }))
+    C.id = r.chat; keep('open', { ...C, at: Date.now() }); paintTitle()
+    if (r.run != run) { run = r.run; seen = r.after; A.follow(run, seen) }
+  } catch (e) { if (C != at) return; pending = 0; setBusy(false); if (e.code === 0 && e.text != 'cut' && !C.id) { box.value = text; pics = p; drawPics(); trouble(e) } else fail(e.code === 0 ? 'Claude could not be reached (' + e.text + ').' : (() => { try { return JSON.parse(e.text).error } catch { return e.text } })(), text); if (talk.on) talk.rest('Claude could not be reached') }
+}
+let ticker, told = ''
+const status = t => { $('#st span').textContent = t; if (busy && t != told) A.doing(told = t, C.title || 'Claude', began) }
+function setBusy(on) {
+  if (busy != on) A.busy(on)
+  busy = on; document.body.classList.toggle('busy', on); paintGo(); clearInterval(ticker)
+  if (on) { began ||= Date.now(); const t = () => { const s = Math.round((Date.now() - began) / 1000); $('#st small').textContent = s < 5 ? '' : s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + s % 60 + ' s' }; t(); ticker = setInterval(() => document.hidden || t(), 1000) } else { began = 0; A.doing(told = '', '', 0); if (jobs) line(jobs == 1 ? 'One job still runs in the background.' : jobs + ' jobs still run in the background.') }
+}
+const line = (t, ...more) => keepLow(() => msgs.append(mk('div', { className: 'line' }, t, ...more)))
+const stopIt = () => { status('Stopping'); chat('POST', '/stop', { run }).catch(wrong) }
+
+// ---- what Claude does, as it happens
+let due = 0
+const draw = () => { due = 0; if (live && live.dirty) { live.dirty = false; keepLow(() => { live.body.innerHTML = md(live.text) }) } }
+const endLive = () => { if (!live) return; const w = live; live = null; if (w.text.trim()) { keepLow(() => { w.body.innerHTML = md(w.text); w.append(acts(w, Date.now())) }); lastText = w.text } else w.remove(); talk.flush(w) }
+const WRITING = { mcp__shell__make_podcast: 'Writing the podcast', mcp__shell__make_lesson: 'Writing the lesson', Write: 'Writing a file', Edit: 'Changing a file' }
+const E = {
+  you(e) { endLive(); group = null; if (pending) pending--; else { if (!busy) { began = Date.now(); setBusy(true) } keepLow(() => msgs.append(youEl(e.text, e.pictures))) } },
+  start(e) { if (e.chat) C.id = e.chat; status('Thinking') },
+  busy() { if (!busy) { began = Date.now(); setBusy(true) } status('Thinking') },
+  block(e) { endLive(); if (e.kind == 'text') { group = null; status('Writing'); keepLow(() => msgs.append(live = claudeEl(''))) } else if (/think/.test(e.kind)) status('Thinking') },
+  text(e) { if (!live) msgs.append(live = claudeEl('')); live.text += e.d; live.dirty = true; due ||= setTimeout(() => requestAnimationFrame(draw), Math.min(400, 60 + live.text.length / 60)); talk.feed(live) },
+  writing(e) { const w = WRITING[e.name], min = Math.floor(e.long / 850); if (w) status(MADE[e.name] ? `${w}${min ? ` · about ${min} min so far` : ''}` : w) },
+  step(e) { endLive(); if (e.name == 'AskUserQuestion') return; status(e.about); keepLow(() => { if (!group) msgs.append(group = groupEl()); const s = stepEl(e); s.dataset.id = e.id; group.list.append(s); sumUp(group) }) },
+  done(e) { const s = msgs.querySelector(`.st[data-id="${CSS.escape(e.id || '')}"]`); if (s) { s.classList.add(e.ok ? 'ok' : 'no'); s.out = e.out; if (e.ok && MADE[s.e.name]) keepLow(() => { msgs.append(madeEl(s.e)); group = null }) }; status('Thinking') },
+  ask(e) { asks.push(e); drawAsk(); A.notify('Claude needs your OK', e.questions ? e.questions[0].question : e.about); talk.ask(e) },
+  asked(e) { asks = asks.filter(a => a.rid != e.rid); drawAsk() },
+  tasks(e) { jobs = e.left },
+  limits(e) { limits = e.limits; keep('limits', limits) },
+  end(e) {
+    endLive(); group = null; const took = Date.now() - began; asks = []; drawAsk(); setBusy(false)
+    if (e.stopped) line('Stopped.', mk('button', { textContent: 'Go on', onclick: x => { x.target.closest('.line').remove(); send('Go on from where you stopped.') } })); else if (!e.ok) fail(e.error)
+    if (e.screens) A.takeScreens(C.title || 'A change by Claude')
+    if (took > 8000 && !e.stopped) A.notify(C.title || 'Claude is done', (e.ok ? spoken(lastText) : e.error || '').slice(0, 220))
+    talk.ended(); warm = false
+  },
+  gone() { run = null; if (busy) setBusy(false) }
+}
+window.onEvents = (r, lines) => { if (r != run) return; for (const l of lines.split('\n')) if (l) { const e = JSON.parse(l); seen = e.n + 1; E[e.t] && E[e.t](e) } }
+window.onCut = r => { if (r != run) return; if (!busy) { run = null; return } setTimeout(async () => { if (r != run) return; try { const s = await chat('GET', '/state'); if (Object.values(s.running).includes(r)) A.follow(r, seen); else { run = null; setBusy(false); openChat(C) } } catch (e) { run = null; setBusy(false); fail('The line to Claude broke.') } }, 700) }
+
+// ---- Claude asks
+function drawAsk() {
+  const w = $('#ask'), a = asks[0]; w.classList.toggle('on', !!a); if (!a) return w.replaceChildren()
+  const say = (allow, o = {}) => { asks.shift(); drawAsk(); chat('POST', '/answer', { run, rid: a.rid, allow, ...o }).catch(wrong) }, more = asks.length > 1 ? ` (and ${asks.length - 1} more)` : ''
+  if (a.questions) {
+    const got = {}, quick = a.questions.length == 1 && !a.questions[0].multiSelect, all = () => say(true, { answers: Object.fromEntries(a.questions.map(q => [q.question, [...(got[q.question] || [])].join(', ')])) })
+    w.replaceChildren(...a.questions.flatMap(q => [mk('h4', { textContent: q.question }), mk('p', { textContent: q.multiSelect ? 'More than one is fine' : '' }), ...q.options.map(o => row(o.label, e => { const s = got[q.question] ||= new Set, b = e.currentTarget; if (!q.multiSelect) { s.clear(); b.parentNode.querySelectorAll(`[data-q="${CSS.escape(q.question)}"]`).forEach(x => x.classList.remove('on')) } s.has(o.label) ? s.delete(o.label) : s.add(o.label); b.classList.toggle('on', s.has(o.label)); if (quick) all() }, { sub: o.description })).map(r => (r.dataset.q = q.question, r)), mk('input', { placeholder: 'Something else…', onchange: e => { if (e.target.value.trim()) got[q.question] = new Set([e.target.value.trim()]) } })]),
+      big('Answer', () => { document.activeElement.blur(); if (a.questions.every(q => got[q.question]?.size)) all() }), mk('button', { className: 'link', textContent: 'Skip the question', onclick: () => say(false) }))
+  } else w.replaceChildren(mk('h4', { textContent: 'May Claude do this?' + more }), mk('p', { textContent: a.about }), mk('pre', { className: 'sel', textContent: a.detail }), mk('div', { className: 'two' }, big('No', () => say(false), 'soft'), big('Yes', () => say(true))), a.always ? mk('button', { className: 'link', textContent: 'Yes, and do not ask for this again here', onclick: () => say(true, { always: true }) }) : '')
+  w.scrollTop = 0
+}
+
+// ---- the box to type in
+const grow = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; paintGo() }
+function paintGo() { const t = box.value.trim() || pics.length, g = t ? 'up' : busy ? 'stop' : 'wave', b = $('#go'); if (b.g != g) { b.g = g; b.innerHTML = svg(g); b.ariaLabel = { up: 'Send', stop: 'Stop', wave: 'Talk with Claude' }[g] } }
+box.oninput = () => { grow(); if (!busy) keep('draft', box.value) }
+box.onfocus = () => { if (!warm) { warm = true; chat('GET', '/state').catch(() => { warm = false }) } } // the line is ready when you are
+$('#go').onclick = () => { const t = box.value; ears.off(); if (t.trim() || pics.length) { box.value = ''; keep('draft', ''); grow(); send(t) } else if (busy) stopIt(); else talk.open() }
+$('#mic').onclick = () => { aloud.stop(); ears.start(box, $('#mic')) }
+$('#down').onclick = () => log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' })
+const drawPics = () => { $('#pics').replaceChildren(...pics.map((p, i) => { const b = mk('button', { ariaLabel: 'Take this picture away', onclick: () => { pics.splice(i, 1); drawPics() } }, mk('img', { src: `data:${p.type};base64,${p.data}` })); b.insertAdjacentHTML('beforeend', svg('x')); return b })); paintGo() }
+$('#file').onchange = async e => {
+  const all = [...e.target.files].slice(0, 8); e.target.value = ''
+  for (const f of all) try { const b = await createImageBitmap(f), k = Math.min(1, 1568 / Math.max(b.width, b.height)), c = mk('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) }); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); pics.push({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', .86).split(',')[1] }) } catch { note('This picture cannot be sent', f.name + ' is of a kind this screen cannot open. Open it in Files and choose “Ask Claude about it”.') }
+  drawPics()
+}
+$('#add').onclick = () => sheet(head('Add'), card(row('Pictures', () => { shut(); $('#file').click() }, { g: 'photo', sub: 'From your gallery or camera roll' }), row('A file', () => { shut(); A.show('files.html', JSON.stringify({ pick: true })) }, { g: 'folder', sub: 'Claude opens it where it is' })))
+const choose = (title, all, is, f) => [cap(title), card(...Object.entries(all).map(([k, v]) => row(Array.isArray(v) ? v[0] : v, () => { f(k); saveSet(); options() }, { sub: Array.isArray(v) ? v[1] : '', end: k == is ? '✓' : '' })))]
+const options = () => { const t = $('#sheet').scrollTop; sheet(head('How Claude works'), ...choose('What it may do', MODES, set.mode, k => set.mode = k), ...choose('Which Claude', MODELS, set.model, k => set.model = k), ...choose('How hard it thinks', EFFORT, set.effort, k => set.effort = k), big('Done', shut)); $('#sheet').scrollTop = t }
+$('#mode').onclick = options
+
+// ---- speaking, sentence by sentence: it can wait and go on
+const speaker = {
+  q: [], n: 0, sent: 0, paused: false, end: null,
+  add(text) { const all = sentences(spoken(text)).map(t => ({ t, id: 's' + ++this.n })); this.q.push(...all); this.pump(); return all.length },
+  pump() { if (this.paused) return; if (!this.sent) { const v = voice(); A.useVoice(v.voice, v.rate) } for (; this.sent < this.q.length; this.sent++) A.speak(this.q[this.sent].id, this.q[this.sent].t) },
+  pause() { this.paused = true; this.sent = 0; A.hush() }, play() { this.paused = false; this.pump() }, stop() { const was = this.q.length; this.q = []; this.sent = 0; this.paused = false; if (was) A.hush() },
+  heard(id) { if (this.q[0]?.id != id) return; this.q.shift(); this.sent--; if (!this.q.length && this.end) this.end() }
+}
+const aloud = {
+  btn: null,
+  toggle(text, btn) { if (this.btn == btn) { speaker.paused ? speaker.play() : speaker.pause(); now.draw(); return } this.stop(); ears.off(); speaker.end = () => this.stop(); if (!speaker.add(text)) return; this.btn = btn; btn.classList.add('on'); now.draw() },
+  stop() { if (!this.btn) return; this.btn.classList.remove('on'); this.btn = null; speaker.stop(); now.draw() }
+}
+page.local = () => aloud.btn ? [{ id: 'aloud', kind: 'aloud', title: 'Reading aloud', sub: speaker.q[0]?.t || '', on: !speaker.paused, do: w => { w == 'stop' ? aloud.stop() : w == 'play' ? speaker.play() : speaker.pause(); now.draw() } }] : []
+page.voice = (what, d) => {
+  if (what == 'spoken') { speaker.heard(String(d)); if (aloud.btn) now.draw(); return true }
+  if (what == 'lost') { if (aloud.btn) { speaker.pause(); now.draw() } else if (talk.on) talk.pause(); return true } // a call, or another app wants the sound
+  if (talk.on) { talk.heard(what, d); return true }
+}
+
+// ---- a conversation by voice: it listens, answers aloud while it is still writing, and listens again
+const talk = {
+  on: false, state: '', quiet: 0, asked: null,
+  paint(s, small, words) { this.state = s; $('#talk').className = 'on ' + s; if (small != null) $('#talk small').textContent = small; if (words != null) $('#talk p').textContent = words; if (s != 'listen') $('#orb').style.setProperty('--l', 0); this.key.innerHTML = svg(s == 'rest' ? 'play' : 'pause'); this.key.ariaLabel = s == 'rest' ? 'Go on' : 'Pause' },
+  open() { aloud.stop(); ears.off(); this.on = true; this.quiet = 0; this.asked = null; speaker.stop(); speaker.end = () => this.next(); A.awake(true); A.look('#171716', false); box.blur(); this.listen() },
+  close() { this.on = false; $('#talk').className = ''; A.deaf(); speaker.stop(); A.hush(); A.awake(false); paintBars(); bottom() },
+  listen() { if (!this.on) return; this.paint('listen', 'Listening', this.asked ? null : ''); A.listen(voice().online) },
+  rest(why) { this.paint('rest', why || 'Tap play to go on') },
+  pause() { A.deaf(); if (speaker.q.length) speaker.pause(); this.rest('Paused') }, go() { this.quiet = 0; if (speaker.q.length) { speaker.play(); this.paint('speak', 'Tap the light to interrupt') } else this.next() },
+  say(t) { if (speaker.add(t)) { if (this.state != 'rest') this.paint('speak', 'Tap the light to interrupt', t.length < 400 ? spoken(t) : speaker.q.at(-1).t) } },
+  feed(w) { if (!this.on) return; const from = w.said || 0, t = w.text; let cut = -1; for (const m of t.slice(from).matchAll(/[.!?](?=\s)|\n/g)) cut = from + m.index + 1; if (cut > from && (t.slice(0, cut).match(/^\s*(```|~~~)/gm) || []).length % 2 == 0) { w.said = cut; this.say(t.slice(from, cut)) } },
+  flush(w) { if (this.on && w.text) { const t = w.text.slice(w.said || 0); w.said = w.text.length; if (t.trim()) this.say(t) } },
+  ask(e) { if (!this.on) return; this.asked = e; this.say(e.questions ? e.questions[0].question + ' ' + e.questions[0].options.map(o => o.label).join(', or ') + '?' : `Claude wants to do this: ${e.about}. Yes or no?`) },
+  ended() { if (this.on && !speaker.q.length && this.state != 'rest') this.next() },
+  next() { if (!this.on || this.state == 'rest' && speaker.paused) return; if (this.asked || !busy) this.listen(); else this.paint('think', 'Thinking') },
+  heard(what, d) {
+    if (what == 'level') { if (this.state == 'listen') $('#orb').style.setProperty('--l', d); return }
+    if (what == 'ready') { navigator.vibrate && navigator.vibrate(12); return }
+    if (what == 'partial') { this.paint('listen', 'Listening', d); return }
+    if (what == 'final') { this.quiet = 0; return this.asked ? this.reply(d) : (this.paint('think', 'Thinking', d), send(d, true)) }
+    if (what == 'quiet') return this.state != 'listen' ? 0 : ++this.quiet < 2 ? this.listen() : this.rest('Tap play when you want to talk')
+    if (what == 'failed') return this.rest(d)
+    if (what == 'pack') { this.close(); pack(d) }
+  },
+  reply(d) {
+    const e = this.asked, t = d.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(), done = (allow, o) => { this.asked = null; asks = asks.filter(a => a != e); drawAsk(); chat('POST', '/answer', { run, rid: e.rid, allow, ...o }).catch(() => { }); this.paint('think', 'Thinking', d) }
+    if (e.questions) { if (e.questions.length > 1) { this.asked = null; return this.close() } return done(true, { answers: { [e.questions[0].question]: e.questions[0].options.find(o => t.includes(o.label.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '')))?.label || d } }) }
+    if (/^(yes|yeah|yep|yes please|yes go ahead|go ahead|do it|ok|okay|sure|allow it)$/.test(t)) return done(true)
+    if (/^(no|nope|no thanks|dont|do not|stop|no dont)$/.test(t)) return done(false)
+    this.say('Please say just yes, or no.')
+  },
+  tap() { if (this.state == 'speak') { speaker.stop(); A.hush(); if (busy && !this.asked) chat('POST', '/stop', { run }).catch(() => { }); setTimeout(() => this.listen(), 250) } else if (this.state == 'listen') A.enough(); else if (this.state == 'rest') this.go() }
+}
+$('#orb').onclick = () => talk.tap()
+$('#talk .keys').append(ib('gear', 'Voice settings', () => voices()), talk.key = ib('pause', 'Pause', () => talk.state == 'rest' ? talk.go() : talk.pause()), ib('x', 'End', () => talk.close(), 'end'))
+async function voices() {
+  const back = talk.on; if (back) talk.close()
+  const try1 = () => { const v = voice(); A.hush(); A.useVoice(v.voice, v.rate); A.speak('try', 'This is how I sound.') }, pick = (o, sound) => { setVoice(o); if (sound) try1(); draw(list) }; let list = []
+  const draw = all => { const v = voice(); list = all; sheet(head('Voice'), cap('How fast'), chips([[.85, 'Slower'], [1, 'Normal'], [1.2, 'A little faster'], [1.45, 'Fast']], v.rate, r => pick({ rate: r }, 1)), cap('Understanding you'), card(row('On this phone only', () => pick({ online: false }), { sub: 'Nothing you say leaves it', end: v.online ? '' : '✓' }), row('Google online', () => pick({ online: true }), { sub: 'Google hears what you say to it', end: v.online ? '✓' : '' })), cap('Who speaks'), card(...all.slice(0, 14).map((x, i) => row('Voice ' + (i + 1), () => pick({ voice: x.name }, 1), { sub: [x.place, x.good && 'best quality'].filter(Boolean).join(' · '), end: v.voice == x.name ? '✓' : '' }))), big('Done', () => { shut(); if (back) talk.open() })) }
+  draw([]); try { draw(JSON.parse(await call('voices'))) } catch { }
+}
+
+// ---- your chats, and everything that was said (read from the phone's own archive: no tokens)
+const side = on => { document.body.classList.toggle('side', on); if (on) { $('#q').value = ''; drawList(); connect(); drawUse() } }
+const day = t => { const n = new Date, x = new Date(t), d = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(x.getFullYear(), x.getMonth(), x.getDate())) / 864e5); return d <= 0 ? 'Today' : d == 1 ? 'Yesterday' : d < 7 ? 'This week' : x.toLocaleDateString([], { month: 'long', year: 'numeric' }) }
+const chatEl = c => mk('div', { className: 'ch1' + (c.id == C.id ? ' now' : '') }, mk('button', { onclick: () => openChat(c) }, mk('b', { textContent: c.title }), mk('small', { textContent: (c.textOnly ? 'Text only · ' : '') + when(c.when * 1000) + (c.last ? ' · ' + c.last : '') })), ib('dots', 'More for this chat', () => chatMenu(c)))
+const marks = t => esc(t).replace(/\u0002/g, '<mark>').replace(/\u0003/g, '</mark>')
+function drawList(hits) {
+  const q = $('#q').value.trim().toLowerCase(), found = chats.filter(c => q.split(/\s+/).every(w => (c.title + ' ' + c.last).toLowerCase().includes(w))), out = []; let g = ''
+  for (const c of found) { const t = q ? 'Chats' : c.pinned ? 'Pinned' : day(c.when * 1000); if (t != g) out.push(cap(g = t)); out.push(chatEl(c)) }
+  if (hits) {
+    out.push(cap(hits.length ? 'What was said' : 'Nobody said that'))
+    for (const h of hits) out.push(mk('div', { className: 'ch1 hit' }, mk('button', { onclick: () => reader({ id: h.chat, title: h.title }, h.at, $('#q').value) }, mk('b', { textContent: (h.who == 'you' ? 'You' : 'Claude') + ' · ' + (h.when ? when(h.when) : '') }), mk('small', { innerHTML: marks(h.text) }))))
+  } else if (q) out.push(cap('Searching what was said…'))
+  if (!out.length) out.push(mk('div', { className: 'line', textContent: 'Your chats will be here.' }))
+  $('#list').replaceChildren(...out)
+}
+let qt; $('#q').oninput = () => { clearTimeout(qt); drawList(); const q = $('#q').value.trim(); if (q) qt = setTimeout(async () => { try { const h = await chat('GET', '/find?q=' + encodeURIComponent(q)); if ($('#q').value.trim() == q) drawList(h) } catch (e) { drawList([]) } }, 260) }
+$('#q').onkeydown = $('#rq').onkeydown = e => e.key == 'Enter' && e.target.blur()
+const drawUse = () => $('#use').replaceChildren(...[['five_hour', '5 hours'], ['seven_day', 'This week']].filter(([k]) => limits[k]?.used != null).map(([k, n]) => { const p = Math.round(limits[k].used * 100), i = mk('i'); i.style.setProperty('--w', p + '%'); return mk('div', {}, `${n}: ${p}% used`, i) }))
+function chatMenu(c) {
+  const st = state(), ch = async o => { try { await chat('POST', '/change', { chat: c.id, ...o }); Object.assign(c, o.name ? { title: o.name } : o); if (o.name && C.id == c.id) { C.title = o.name; paintTitle() } if (o.hidden) chats = chats.filter(x => x.id != c.id); drawList() } catch (e) { wrong(e) } }
+  sheet(head(c.title), card(c.id == C.id || c.textOnly ? null : row('Go on with it', () => { shut(); openChat(c) }, { g: 'chat' }), row('Read and search it', () => { shut(); reader(c) }, { g: 'doc', sub: 'The saved text: no tokens' }), c.textOnly ? null : row('Open it in the terminal', async () => { shut(); if (!st.claude) return note('Not yet', 'Your Claude still lives in Termux: there, “chats” opens any chat in its terminal. Once Ubuntu has moved in, this button does it here.'); await chat('POST', '/close', { chat: c.id }).catch(() => { }); if (C.id == c.id) newChat(); A.run('Claude: ' + c.title.slice(0, 24), `u 'cd "${(c.cwd || '/root').replace(/["'$`\\]/g, '')}" && claude --resume ${c.id}'`) }, { g: 'term' })),
+    card(row('Give it a name', () => typed('Name of this chat', c.title, 'Name', name => name && ch({ name })), { g: 'edit' }), row(c.pinned ? 'Do not keep it on top' : 'Keep it on top', () => { shut(); ch({ pinned: !c.pinned }) }, { g: 'pin' }), row('Share its text', async () => { shut(); try { A.share(c.title, await whole(c.id)) } catch (e) { wrong(e) } }, { g: 'share' }), row('Hide it from this list', () => sure('Hide this chat?', 'It disappears from the list only. Nothing is deleted, and search does not find it any more.', 'Hide it', () => ch({ hidden: true })), { g: 'eye', cls: 'red' })))
+}
+async function whole(id) { let at = 0, out = ''; for (let i = 0; i < 60 && out.length < 400000; i++) { const r = await chat('GET', `/text?id=${id}&after=${at}`); if (!r.items.length) break; out += r.items.map(x => `${x.k == 'you' ? 'YOU' : 'CLAUDE'}\n${x.text}\n\n`).join(''); at = r.items.at(-1).at; if (!r.later) break } return out }
+
+// ---- the reader
+let R = null
+const sayEl = (x, at) => { const b = mk('div', { className: 'md', innerHTML: x.k == 'you' ? `<p>${esc(x.text).replace(/\n/g, '<br>')}</p>` : md(x.text) }), w = mk('div', { className: 'sa' + (x.k == 'you' ? ' you1' : '') + (x.at == at ? ' at' : '') }, mk('h5', { textContent: (x.k == 'you' ? 'You' : 'Claude') + (x.when ? ' · ' + when(x.when) : '') }), b); w.at = x.at; if (R.words) light(b, R.words); return w }
+async function reader(c, at, words = '') {
+  R = { c, words, more: false, later: false }; $('#read').classList.add('on'); $('#read .top').replaceChildren(ib('back', 'Back', () => $('#read').classList.remove('on')), mk('b', { textContent: c.title }), ib('share', 'Share the text', async () => { try { A.share(c.title, await whole(c.id)) } catch (e) { wrong(e) } }))
+  $('#goon').style.display = (chats.find(x => x.id == c.id) || c).textOnly ? 'none' : ''; $('#rq').value = ''; $('#text').replaceChildren(mk('div', { className: 'line', textContent: 'Opening…' })); const mineR = R
+  try { const r = await chat('GET', `/text?id=${c.id}` + (at ? `&around=${at}` : '')); if (R != mineR) return; R.more = r.more; R.later = r.later; $('#text').replaceChildren(...r.items.map(x => sayEl(x, at))); const t = $('#text .at'); if (t) { const m = t.querySelector('mark'); if (m) m.className = 'at'; (m || t).scrollIntoView({ block: m ? 'center' : 'start' }) } else $('#text').scrollTop = 1e9 } catch (e) { $('#read').classList.remove('on'); wrong(e) }
+}
+$('#text').onscroll = async e => {
+  const t = e.target, r0 = R; if (!R || R.loading || !t.firstChild) return
+  const up = R.more && t.scrollTop < 600, dn = !up && R.later && t.scrollHeight - t.scrollTop - t.clientHeight < 600; if (!up && !dn) return
+  R.loading = true
+  try { const r = await chat('GET', `/text?id=${R.c.id}&` + (up ? 'before=' + t.firstChild.at : 'after=' + t.lastChild.at)); if (R != r0) return; const els = r.items.map(x => sayEl(x)); if (up) { const h = t.scrollHeight, s = t.scrollTop; t.prepend(...els); t.scrollTop = s + t.scrollHeight - h; R.more = r.more } else { t.append(...els); R.later = r.later } } catch { R.more = R.later = false }
+  r0.loading = false
+}
+let rt; $('#rq').oninput = () => { clearTimeout(rt); const q = $('#rq').value.trim(), c = R.c; if (q) rt = setTimeout(async () => { try { const h = await chat('GET', `/find?chat=${c.id}&q=` + encodeURIComponent(q)); if ($('#rq').value.trim() != q) return; $('#text').replaceChildren(...(h.length ? h.map(x => mk('button', { className: 'sa', style: 'display:block;width:100%', onclick: () => reader(c, x.at, q) }, mk('h5', { textContent: (x.who == 'you' ? 'You' : 'Claude') + ' · ' + (x.when ? when(x.when) : '') }), mk('div', { innerHTML: marks(x.text) }))) : [mk('div', { className: 'line', textContent: 'Not in this chat.' })])); R.more = R.later = false; $('#text').scrollTop = 0 } catch (e) { wrong(e) } }, 260); else reader(c) }
+$('#goon').onclick = () => openChat(chats.find(x => x.id == R.c.id) || R.c)
+
+// ---- the rest
+for (const [id, g] of [['menu', 'menu'], ['fresh', 'pen'], ['add', 'plus'], ['mic', 'mic'], ['down', 'down']]) $('#' + id).innerHTML = svg(g)
+$('#st .spark').innerHTML = svg('spark'); document.querySelectorAll('.field').forEach(f => f.prepend(glyph('search')))
+$('#menu').onclick = () => side(true); $('#veil').onclick = () => side(false); $('#fresh').onclick = $('#new2').onclick = newChat; page.again = () => C.id || busy ? $('#down').onclick() : box.focus()
+$('#title').onclick = () => C.id ? chatMenu(chats.find(c => c.id == C.id) || { ...C, when: Date.now() / 1000 }) : options()
+let x0, y0, slide; log.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; slide = !e.target.closest('pre,.tab,.chips') && x0 > 28 }, { passive: true }); log.addEventListener('touchend', e => { const t = e.changedTouches[0]; if (slide && t.clientX - x0 > 80 && Math.abs(t.clientY - y0) < 50 && !getSelection().toString()) side(true) }, { passive: true })
+window.goBack = () => { const b = document.body.classList; if (b.contains('up')) { shut(); return true } if (talk.on) { talk.close(); return true } if ($('#read').classList.contains('on')) { $('#read').classList.remove('on'); return true } if (b.contains('side')) { side(false); return true } if (C.id && !busy) { newChat(); return true } return false }
+function takeIn(m) { let o; try { o = JSON.parse(m) } catch { o = { put: m } } if (o.ask) { newChat(); send(o.ask) } else if (o.chat) { if (o.chat != C.id) openChat({ id: o.chat, title: o.title }) } else if (o.put) { box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + o.put + '\n'; grow(); box.focus() } else if (o.voice) talk.open() }
+page.on = { shown() { const m = A.take(); if (m) takeIn(m) }, behind() { if (talk.on && talk.state == 'listen') { A.deaf(); talk.rest() } }, ready() { if ($('#hi')) connect() } }
+nav('claude.html'); paintMode(); paintGo()
+{ const m = A.take(), o = kept('open'), last = o && Date.now() - o.at < 30 * 60e3; if (last && !/"(ask|chat)"/.test(m)) openChat(o); else { fill(hello()); if (!chats.length) connect() } box.value = kept('draft', ''); grow(); if (m) takeIn(m) }
+</script></body></html>

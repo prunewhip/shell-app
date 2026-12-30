@@ -1,138 +1,104 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shell</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src file: data:">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Home</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src file: 'unsafe-inline';style-src file: 'unsafe-inline';img-src file: data: blob:;font-src file:">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<!-- The home screen. A copy at ~/ui/index.html replaces this one; the icons are in ~/ui/tiles.json.
-     window.Android runs things: run, exec, tool, web, screen, app, terminal, read, write (HomePanel.java). -->
+<link rel="stylesheet" href="shell.css">
+<!-- Home: one box to ask, search or run anything; what Claude can make; your icons (tiles.json). -->
 <style>
-:root{--bg:#000;--card:#1c1c1e;--card2:#2c2c2e;--line:#38383a;--ink:#fff;--dim:#98989f;--tint:#0a84ff;--good:#30d158;--bad:#ff453a}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;background:var(--bg);color:var(--ink);font:400 16px/1.35 system-ui,Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
-button,input,textarea,select{font:inherit;color:inherit;background:none;border:0;outline:0}
-button:focus-visible{outline:2px solid var(--tint);outline-offset:2px}
-#page{position:fixed;inset:0 0 76px;overflow-y:auto;padding:14px 16px 24px;overscroll-behavior:contain}
-header{display:flex;align-items:center;justify-content:space-between;padding:6px 4px 14px}
-h1{font-size:32px;font-weight:700;letter-spacing:-.5px}
-header button{height:44px;min-width:44px;padding:0 14px;border-radius:22px;background:var(--card);color:var(--tint);font-weight:600}
-#find{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;height:48px;padding:0 14px;margin-bottom:18px}
-#find svg{width:20px;height:20px;stroke:var(--dim);flex:none}
-#find input{flex:1;min-width:0;height:100%;user-select:text;-webkit-user-select:text}
-::placeholder{color:var(--dim)}
-#open{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 18px;padding:0 16px;scrollbar-width:none}
-#open:empty{display:none}
-#open button{flex:none;display:flex;align-items:center;gap:8px;height:44px;max-width:220px;padding:0 16px;border-radius:22px;background:var(--card);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#open i{width:8px;height:8px;border-radius:4px;background:var(--good);flex:none}#open .off i{background:var(--dim)}
-section{margin-bottom:20px}
-h2{font-size:15px;font-weight:600;color:var(--dim);padding:0 4px 10px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:14px 8px}
-.t{display:flex;flex-direction:column;align-items:center;gap:7px;padding:2px 0;border-radius:16px;transition:transform .12s}
-.t:active{transform:scale(.92)}
-.i{position:relative;width:60px;height:60px;border-radius:15px;display:grid;place-items:center}
-.i svg{width:31px;height:31px}.i b{font-size:24px;font-weight:600}
-svg{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.t span{font-size:12.5px;line-height:1.2;text-align:center;max-width:84px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.wait .i{filter:saturate(.25) brightness(.62)}.wait span{color:var(--dim)}
-.on .i::after{content:"";position:absolute;right:-3px;top:-3px;width:13px;height:13px;border-radius:7px;background:var(--good);border:2.5px solid #000}
-.card{background:var(--card);border-radius:16px;margin-bottom:18px;overflow:hidden}
-.card p{padding:14px 16px 4px;font-weight:600}.card small{display:block;padding:0 16px 12px;color:var(--dim);font-size:14px}
-.row{display:flex;width:100%;align-items:center;justify-content:space-between;min-height:50px;padding:8px 16px;border-top:1px solid var(--line);text-align:left}
-.row em{font-style:normal;color:var(--tint);font-weight:600;flex:none;padding-left:12px}.row em.ok{color:var(--good)}.row.red{color:var(--bad)}
-nav{position:fixed;left:0;right:0;bottom:0;height:76px;display:flex;background:#0c0c0d;border-top:1px solid #1f1f21}
-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--dim)}
-nav svg{width:25px;height:25px;stroke:currentColor}nav .now{color:var(--tint)}
-#shade{position:fixed;inset:0;background:#000a;opacity:0;pointer-events:none;transition:opacity .2s;z-index:2}
-#sheet{position:fixed;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;background:var(--card);border-radius:22px 22px 0 0;padding:20px 16px 24px;transform:translateY(105%);transition:transform .26s cubic-bezier(.2,.8,.2,1);z-index:3}
-.up #shade{opacity:1;pointer-events:auto}.up #sheet{transform:none}
-#sheet h3{font-size:21px;padding:0 4px 14px}#sheet .card{background:var(--card2);margin-bottom:14px}#sheet .card>:first-child{border-top:0}
-label{display:block;padding:10px 16px 11px;border-top:1px solid var(--line);font-size:13px;color:var(--dim)}
-label input,label select,label textarea{display:block;width:100%;font-size:17px;color:#fff;padding-top:3px;user-select:text;-webkit-user-select:text}
-select option{background:#2c2c2e}label textarea{font-family:monospace;font-size:14px;resize:none}
-.sw{display:flex;gap:10px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid var(--line)}
-.sw button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center}.sw svg{width:24px;height:24px}.sw .sel{box-shadow:0 0 0 2px var(--card2),0 0 0 4px #fff}
-.big{width:100%;height:52px;border-radius:14px;background:var(--tint);font-weight:600;font-size:17px}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#acts{margin:16px -16px 22px;padding:0 16px}main section{margin-bottom:24px}
+#tabs{margin:0 -16px 20px;padding:0 16px}#tabs:empty{display:none}#tabs i{width:9px;height:9px;border-radius:5px;background:var(--good)}#tabs .off i{background:var(--dim)}#tabs button{max-width:230px}#tabs span{overflow:hidden;text-overflow:ellipsis}
+.finds #acts,.finds #tabs,.finds #cards{display:none}#q::-webkit-search-cancel-button{display:none}
+.sw{display:flex;gap:10px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--line)}.sw button{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;background:var(--card2)}.sw .c{background:linear-gradient(155deg,var(--a),var(--b))}.sw .on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.size{display:flex;align-items:center;gap:8px;min-height:60px;padding:6px 8px 6px 16px;border-top:1px solid var(--line)}.size>span{flex:1}.size b{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}.size .ib{background:var(--card2)}
 </style></head><body>
-<div id="page"><header><h1>Shell</h1><button id="add">Add</button></header>
-<div id="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" placeholder="Search, or type a command" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></div>
-<div id="open"></div><div id="notes"></div><main id="all"></main></div>
-<nav id="nav"></nav><div id="shade"></div><div id="sheet" role="dialog"></div>
+<div class="scroll"><header class="hero"><div><small></small><h1></h1></div></header>
+<div class="ask" id="box"><span class="orb"></span><input id="q" placeholder="Ask Claude, or find anything" autocapitalize="sentences" autocomplete="off" enterkeyhint="go"></div>
+<div class="chips" id="acts"></div><div class="chips" id="tabs"></div><div id="cards"></div><main></main></div>
+<script src="shell.js"></script>
 <script>
-const $=s=>document.querySelector(s),mk=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e}
-const A=window.Android
-// ---- drawings (24x24 lines)
-const G={
-term:'m5 7 5 5-5 5M12.5 17.5H19',glasses:'M3 10h18M5 10v3a3.5 3.5 0 0 0 7 0 3.5 3.5 0 0 0 7 0v-3',ear:'M12 3v18M8 7v10M16 7v10M4 10v4M20 10v4',pod:'M12 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM10.5 17h3l-.6 4h-1.8ZM6.5 16.5a7.5 7.5 0 1 1 11 0',
-learn:'m2.5 9 9.5-5 9.5 5-9.5 5ZM6.5 11.5V16c3 2.7 8 2.7 11 0v-4.5',chat:'M4 5h16v11H11l-5 4v-4H4Z',music:'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
-tv:'M3 6h18v11H3ZM8.5 20.5h7',cast:'M7 3h10v18H7ZM11 18h2',remote:'M8 3h8v18H8ZM12 7h.01M11 11h.01M13 11h.01M11 14h.01M13 14h.01',globe:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c5 5.5 5 12.500 0 18-5-5.500-5-12.500 0-18Z',
-cat:'M5 20V6l4 3h6l4-3v14ZM9.500 14h.01M14.500 14h.01M11 17h2',speaker:'M4 9.500v5h4l5 4v-13l-5 4ZM16.500 9a4.500 4.500 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11',screen:'M3 5h18v12H3ZM12 17v3M8 20h8M7 9l2.500 2L7 13',
-box:'m12 3 8.500 4.500v9L12 21l-8.500-4.500v-9ZM3.500 7.500 12 12l8.500-4.500M12 12v9',spark:'M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M18 6l-3 3M9 15l-3 3',film:'M3 5h18v14H3ZM7.500 5v14M16.500 5v14M3 12h18',
-photo:'M3 5h18v14H3ZM8.500 11a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM4 18l5.500-5 4 3.500L17 13l4 4',game:'M6 8h12a4 4 0 0 1 4 4.500c-.3 3-2 5-4 5-1.500 0-2-2-3.500-2h-5c-1.500 0-2 2-3.500 2-2 0-3.700-2-4-5A4 4 0 0 1 6 8ZM8 10.500v3M6.500 12h3M16 11.500h.01M17.500 13h.01',
-chart:'M4 20V4M4 20h16M8 16v-4M12.500 16V8M17 16v-6',key:'M14 14a5 5 0 1 0-4.500-3L3 17.500V21h4v-2.500h2.500V16l1.500-1.500c.9.300 1.900 0 3-.5ZM15.500 8.500h.01',home:'m4 11 8-7 8 7v9h-5.500v-5.500h-5V20H4Z',gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100',star:'m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8Z',folder:'M3 6h6l2 2.500h10V19H3Z',chip:'M7 7h10v10H7ZM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4'}
-const C={blue:'#3a8dff,#1f5fe0',green:'#3ddc74,#12a24a',orange:'#ffb03a,#f2710c',red:'#ff6b60,#dc2f3c',purple:'#b57bff,#7440e0',pink:'#ff77a8,#e0376f',teal:'#4fd6d6,#128f9e',yellow:'#ffd84d,#e5a100',gray:'#7d7d85,#4a4a50',ink:'#3a3a3e,#1f1f22'}
-const icon=(g,c)=>{const e=mk('div',{className:'i'});e.style.background=`linear-gradient(160deg,${C[c]||C.gray})`;if(G[g])e.innerHTML=`<svg viewBox="0 0 24 24"><path d="${G[g]}"/></svg>`;else e.append(mk('b',{textContent:(g||'?').slice(0,2)}));return e}
-// ---- what is here from the start. kind: screen (part of this app) · run (a terminal tab) · tool (a web tool, started when needed) · web · page (~/ui) · app
-const V='scouterkit.ssh.',KEY=f=>'k=$(cat "$UB'+f+'")'
-const FIRST=[
-['Glasses','Vox','screen','glasses','blue',V+'MainActivity'],['Listen','Vox','screen','ear','red',V+'ListenActivity'],['Podcasts','Vox','screen','pod','purple',V+'PodcastActivity'],['Learn','Vox','screen','learn','orange',V+'LearnActivity'],['Copilot','Vox','screen','chat','teal',V+'CopilotActivity'],['Japanese','Vox','screen','music','pink',V+'KiriActivity'],
-['Terminal','Linux','run','term','ink',''],['Linux','Linux','linux','screen','blue','linux'],['Ubuntu','Linux','run','box','orange','u',{u:1}],['Claude','Linux','run','spark','orange','u claude',{u:1}],['GPU','Linux','run','chip','green','gpu; echo; read -rp "Enter closes this"'],
-['Phone on TV','Home','tool','cast','pink','!echo "http://127.0.0.1:8772/pad#'+KEY('/root/vizio/phone/.key')+'"',{u:1,port:8772,start:'u phone'}],['TV remote','Home','tool','remote','gray','!echo "http://127.0.0.1:8770/#'+KEY('/root/vizio/remote/.key')+'"',{u:1,port:8770,start:'u python3 -I /root/vizio/remote/server.py'}],['Vox TV','Home','screen','tv','teal',V+'TvActivity'],['Litter Box','Home','screen','cat','yellow','home.litterbox.MainActivity'],['Mute sound bar','Home','quiet','speaker','ink','u sony mute',{u:1}],
-['Browse','Make and play','tool','globe','blue','!echo "http://127.0.0.1:8790/#'+KEY('/root/browse/.key')+'"',{u:1,port:8790,start:'u browse start'}],['Studio','Make and play','tool','film','purple','http://127.0.0.1:8786/',{u:1,port:8786,start:'u studio'}],['Photos','Make and play','tool','photo','green','http://127.0.0.1:8781/',{u:1,port:8781,start:'u photo'}],['Vocab game','Make and play','tool','game','orange','http://127.0.0.1:8780/',{u:1,port:8780,start:'u game'}]
-].map(([name,group,kind,glyph,color,what,more])=>({name,group,kind,glyph,color,what,...more}))
-let tiles=FIRST,hosts=[],st={},open=[]
-const get=(f,d)=>{try{return JSON.parse(A.read(f))||d}catch{return d}}
-const save=()=>{A.write('tiles.json',JSON.stringify(tiles,null,1));draw()}
-// ---- start something
-function go(t){
- if(t.u&&!st.ubuntu&&!(t.port&&A.listening(t.port))){return note(t.name+' lives in Ubuntu','Your Ubuntu has not been moved into this app yet. This icon works as soon as it is here.')}
- const k=t.kind
- if(k=='screen')A.screen(t.what);else if(k=='app')A.app(t.what);else if(k=='web')A.web(t.name,t.what)
- else if(k=='page')location.href=t.what;else if(k=='quiet')A.exec('quiet',t.what)
- else if(k=='linux'){A.screen('com.termux.x11.MainActivity');A.exec('quiet',t.what)}
- else if(k=='tool')A.tool(t.name,+t.port||0,t.start||'',t.what);else A.run(t.what?t.name:'',t.what||'')}
-window.done=(id,code,out)=>{if(id=='hosts'){hosts=out.split('\n').map(s=>s.trim()).filter(Boolean);draw()}else if(code!=0)note('That did not work',out.trim().slice(-600)||'It ended with code '+code)}
-// ---- pictures
-function tile(t,custom){
- const b=mk('button',{className:'t'+(t.u&&!st.ubuntu?' wait':'')+(open.some(s=>s.running&&s.name==t.name)?' on':'')},icon(t.glyph,t.color),mk('span',{textContent:t.name}))
- let timer,held;b.onpointerdown=()=>{held=0;timer=setTimeout(()=>{held=1;navigator.vibrate&&navigator.vibrate(12);custom?edit(t):note(t.name,t.what)},480)}
- b.onpointerup=b.onpointercancel=b.onpointerleave=()=>clearTimeout(timer);b.oncontextmenu=e=>e.preventDefault();b.onclick=()=>held||go(t);return b}
-function draw(){
- const q=$('#q').value.trim().toLowerCase(),all=$('#all'),ssh=hosts.map(h=>({name:h,group:'Computers',kind:'run',glyph:'key',color:'gray',what:"ssh -- '"+h.replace(/'/g,'')+"'"}))
- const list=[...tiles,...ssh].filter(t=>!q||(t.name+' '+t.group).toLowerCase().includes(q)),groups=new Map
- for(const t of list){groups.has(t.group)||groups.set(t.group,[]);groups.get(t.group).push(t)}
- all.replaceChildren(...[...groups].map(([g,l])=>mk('section',{},mk('h2',{textContent:g}),mk('div',{className:'grid'},...l.map(t=>tile(t,tiles.includes(t)))))))
- if(q&&!list.length)all.append(mk('section',{},mk('h2',{textContent:'Press Go to run it in a terminal'})))
- $('#open').replaceChildren(...open.map((s,i)=>mk('button',{className:s.running?'':'off',onclick:()=>A.terminal(i)},mk('i'),mk('span',{textContent:s.name}))))
- const need=[['files','Your files','So the terminal can reach Downloads and photos'],['awake','Keep running','So Android does not stop work in the background'],['overlay','Open screens','So a command can bring up a screen']].filter(n=>!st[n[0]]),n=$('#notes');n.replaceChildren()
- if(need.length&&!q&&!get('later.json',0))n.append(mk('div',{className:'card'},mk('p',{textContent:'Allow once'}),mk('small',{textContent:'Android asks for each of these separately.'}),...need.map(([k,a,b])=>mk('button',{className:'row',onclick:()=>A.allow(k)},mk('span',{},a,mk('small',{textContent:b,style:'padding:2px 0 0'})),mk('em',{textContent:'Allow'}))),mk('button',{className:'row',textContent:'Not now',onclick:()=>{A.write('later.json','1');draw()}})))}
-function fresh(){st=JSON.parse(A.state());open=JSON.parse(A.sessions());draw()}
-window.onShell=w=>{if(w=='ready'||w=='shown'){fresh();if(st.ready)A.exec('hosts',"sed -n 's/^[Hh]ost  *//p' ~/.ssh/config 2>/dev/null | tr ' ' '\\n' | grep -v '[*?!]' | head -n 24; true")}else if(w=='sessions'){open=JSON.parse(A.sessions());draw()}}
+const q = $('#q'), first = JSON.parse(A.original('tiles.json') || '[]')
+let tiles = [], st = {}, tabs = [], files = [], hosts = []
+
+// ---- your icons. Ones that come with an update are added to yours
+function load() {
+  tiles = mine('tiles.json', first); const had = mine('home.json', {}).icons || (A.read('tiles.json') ? tiles.map(t => t.name) : null), names = first.map(t => t.name)
+  if (had) { const fresh = first.filter(t => !had.includes(t.name) && !tiles.some(x => x.name == t.name)); if (fresh.length) { tiles = [...tiles, ...fresh]; keepTiles() } else if (names.some(n => !had.includes(n))) known() }
+}
+const known = () => A.write('home.json', JSON.stringify({ ...mine('home.json', {}), icons: first.map(t => t.name) }))
+const keepTiles = () => { A.write('tiles.json', '[\n' + tiles.map(t => ' ' + JSON.stringify(t)).join(',\n') + '\n]\n'); known(); draw() }
+const go = t => { const why = A.open(JSON.stringify(t)); if (why) note(t.name, why) }
+const icon = (g, c) => mk('div', { className: 'i ' + (c || 'gray'), innerHTML: G[g] ? svg(g) : '<b></b>' })
+function tile(t) {
+  const i = icon(t.glyph, t.color), b = mk('button', { className: 't' + (t.u && !st.ubuntu ? ' wait' : '') + (tabs.some(s => s.running && s.name == t.name) ? ' on' : '') }, i, mk('span', { textContent: t.name })); if (!G[t.glyph]) i.firstChild.textContent = (t.glyph || t.name).slice(0, 2)
+  let timer, held; b.onpointerdown = () => { held = 0; timer = setTimeout(() => { held = 1; navigator.vibrate && navigator.vibrate(12); tiles.includes(t) ? edit(t) : note(t.name, t.what) }, 480) }
+  b.onpointerup = b.onpointercancel = b.onpointerleave = () => clearTimeout(timer); b.oncontextmenu = e => e.preventDefault(); b.onclick = () => held || (q.value = '', q.blur(), draw(), go(t)); return b
+}
+const section = (name, list) => mk('section', {}, cap(name), mk('div', { className: 'grid' }, ...list.map(tile)))
+
+// ---- the screen
+function draw() {
+  const words = q.value.trim(), low = words.toLowerCase(), all = $('main'); document.body.classList.toggle('finds', !!words)
+  if (words) return find(words, low, all)
+  const ssh = hosts.map(h => ({ name: h, group: 'Other computers', kind: 'run', glyph: 'key', color: 'gray', what: "ssh -- '" + h.replace(/'/g, '') + "'" })), groups = new Map
+  for (const t of [...tiles, ...ssh]) { groups.has(t.group) || groups.set(t.group, []); groups.get(t.group).push(t) }
+  all.replaceChildren(...[...groups].map(([g, l]) => section(g, l)))
+  $('#tabs').replaceChildren(...tabs.map((s, i) => mk('button', { className: s.running ? '' : 'off', onclick: () => A.terminal(i) }, mk('i'), mk('span', { textContent: s.name }))))
+  const chats = kept('chats', []).filter(c => !c.textOnly).slice(0, 2), left = [['files', 'Your files', 'So you can open Downloads and photos'], ['awake', 'Keep running', 'So Android does not stop work in the background'], ['overlay', 'Open screens', 'So Claude and commands can bring up a screen']].filter(n => !st[n[0]]), old = st.old || []
+  $('#cards').replaceChildren(...[
+    old.length && card(row('Shell was updated', updated, { g: 'wand', sub: 'You had changed ' + old.map(n => n.replace(/\..*/, '')).join(', ') + ' before. Choose which one you want.', end: 'Look' })),
+    left.length && !mine('home.json', {}).later && card(row('Finish setting up', () => allowed(left), { g: 'key', sub: left.length == 1 ? left[0][1] : left.length + ' things to allow', end: 'Open' })),
+    chats.length && card(...chats.map(c => row(c.title, () => A.show('claude.html', JSON.stringify({ chat: c.id, title: c.title })), { g: 'chat', sub: when(c.when * 1000) })))].filter(Boolean))
+}
+// What you type: Claude can have it, and everything of yours that has these words
+function find(words, low, all) {
+  const has = s => low.split(/\s+/).every(w => String(s).toLowerCase().includes(w)), hit = tiles.filter(t => has(t.name)), chats = kept('chats', []).filter(c => has(c.title + ' ' + c.last)).slice(0, 4), top = hit[0]?.name.toLowerCase().startsWith(low)
+  const ask = row('Ask Claude', () => { q.value = ''; tell(words) }, { g: 'spark', sub: words, end: top ? '' : '↵' })
+  all.replaceChildren(...[top && section('Open', hit), card(ask, row('Run it in the terminal', () => { q.value = ''; A.run(words.split(' ')[0], words + '; exec bash -l') }, { g: 'term' })), !top && hit.length && section('Open', hit),
+  chats.length && cap('Chats'), chats.length && card(...chats.map(c => row(c.title, () => A.show('claude.html', JSON.stringify({ chat: c.id, title: c.title })), { g: 'chat', sub: when(c.when * 1000) }))), files.length && cap('Files'), files.length && card(...files.map(f => row(f.name, () => A.show('files.html', f.path), { g: KINDG[kind(f.name)], sub: when(f.when) + ' · ' + size(f.size) })))].filter(Boolean))
+}
+let wait; q.oninput = () => { files = []; draw(); clearTimeout(wait); const w = q.value.trim(); if (w.length > 2 && st.files) wait = setTimeout(async () => { try { const r = JSON.parse(await call('recent', '[]', w, 6)).files; if (q.value.trim() == w) { files = r; draw() } } catch { } }, 260) }
+q.onkeydown = e => { if (e.key != 'Enter') return; const w = q.value.trim(), hit = tiles.find(t => w && t.name.toLowerCase().startsWith(w.toLowerCase())); if (!w) return; q.value = ''; q.blur(); draw(); hit ? go(hit) : tell(w) }
+
 // ---- sheets
-const shut=()=>document.body.classList.remove('up'),sheet=(...k)=>{$('#sheet').replaceChildren(...k);$('#sheet').scrollTop=0;document.body.classList.add('up')}
-window.goBack=()=>{if(document.body.classList.contains('up')){shut();return true}if($('#q').value){$('#q').value='';draw();return true}return false}
-$('#shade').onclick=shut
-const row=(t,f,cls='')=>mk('button',{className:'row '+cls,textContent:t,onclick:f})
-const note=(h,t)=>sheet(mk('h3',{textContent:h}),mk('div',{textContent:t,style:'padding:0 4px 18px;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere'}),mk('button',{className:'big',textContent:'OK',onclick:shut}))
-const KINDS={run:['A command','Command','htop'],web:['A web page','Address','https://…'],tool:['A web tool on this phone','Address','http://127.0.0.1:8000/'],page:['A page of mine in ~/ui','File','mine.html'],app:['Another app','App id','com.android.chrome'],screen:['A screen of this app','Screen',''],quiet:['A command, no terminal','Command',''],linux:['Linux screen','Command','linux']}
-function edit(t){
- const isNew=!t;t={name:'',group:tiles[0]?.group||'Mine',kind:'run',glyph:'star',color:'blue',what:'',...t};const old=tiles.find(x=>x.name==t.name&&x.what==t.what)
- const field=(l,k,o={})=>{const i=mk(o.area?'textarea':'input',{value:t[k]??'',placeholder:o.hint||'',autocapitalize:o.cap||'off',spellcheck:false,oninput:e=>t[k]=e.target.value});if(o.area)i.rows=2;return mk('label',{},l,i)}
- const sel=mk('select',{onchange:e=>{t.kind=e.target.value;paint()}},...Object.entries(KINDS).filter(([k])=>k!='linux'||t.kind==k).map(([k,v])=>mk('option',{value:k,textContent:v[0],selected:k==t.kind})))
- const paint=()=>{const k=KINDS[t.kind],i=tiles.indexOf(old),move=d=>{const j=i+d;if(j<0||j>=tiles.length)return;tiles.splice(j,0,tiles.splice(i,1)[0]);save();shut()}
-  sheet(mk('h3',{textContent:isNew?'Add to Home':'Change '+(old?.name||t.name)}),
-  mk('div',{className:'card'},field('Name','name',{cap:'words'}),mk('label',{},'What it opens',sel),field(k[1],'what',{hint:k[2],area:t.kind=='run'||t.kind=='quiet'}),...(t.kind=='tool'?[field('Port','port',{hint:'8000'}),field('Command that starts it','start',{area:1})]:[]),field('Section','group',{cap:'words'})),
-  mk('div',{className:'card'},mk('div',{className:'sw'},...Object.keys(C).map(c=>{const b=mk('button',{className:c==t.color?'sel':'',ariaLabel:c,onclick:()=>{t.color=c;paint()}});b.style.background=`linear-gradient(160deg,${C[c]})`;return b})),mk('div',{className:'sw'},...Object.keys(G).map(g=>{const b=mk('button',{className:g==t.glyph?'sel':'',ariaLabel:g,onclick:()=>{t.glyph=g;paint()}});b.style.background='#48484a';b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${G[g]}"/></svg>`;return b}))),
-  mk('button',{className:'big',textContent:isNew?'Add':'Save',onclick:()=>{if(!t.name.trim())return;if(t.kind=='web'&&!/^https?:/.test(t.what))t.what='https://'+t.what;tiles=[...tiles];old?tiles[i]=t:tiles.push(t);save();shut()}}),
-  ...(old?[mk('div',{className:'card',style:'margin-top:14px'},row('Move earlier',()=>move(-1)),row('Move later',()=>move(1)),row('Remove from Home',()=>{tiles=tiles.filter(x=>x!=old);save();shut()},'red'))]:[]))}
- paint()}
-function more(){const gb=(st.free/1e9).toFixed(1)
- sheet(mk('h3',{textContent:'More'}),mk('div',{className:'card'},...[['files','Your files'],['awake','Keep running'],['overlay','Open screens']].map(([k,n])=>mk('button',{className:'row',onclick:()=>A.allow(k)},mk('span',{textContent:n}),mk('em',{className:st[k]?'ok':'',textContent:st[k]?'On':'Allow'}))),row('Microphone, Bluetooth and the rest',()=>A.allow('all'))),
- mk('div',{className:'card'},row('Terminal settings',()=>A.settings()),mk('div',{className:'row'},'Free space',mk('em',{textContent:gb+' GB',className:st.free>3e9?'ok':'',style:st.free>3e9?'':'color:var(--bad)'}))),
- mk('div',{className:'card'},row('Edit this screen myself (~/ui)',()=>{shut();A.write('README.txt','index.html here replaces the home screen; tiles.json holds its icons. More > Reload shows changes.\n');A.write('index.html','<!doctype html>\n'+PAGE);A.run('Home screen','cd ~/ui && ls -l && exec bash -l')}),row('Reload',()=>{shut();A.reload()}),row('Put the first icons back',()=>{tiles=FIRST;save();shut()},'red')))}
-const PAGE=document.documentElement.outerHTML
-$('#add').onclick=()=>edit()
-$('#q').oninput=draw
-$('#q').onkeydown=e=>{if(e.key!='Enter')return;const q=e.target.value.trim();if(!q)return;const hit=[...document.querySelectorAll('.t')];e.target.value='';e.target.blur();if(hit.length)hit[0].click();else A.run(q.split(' ')[0],q+'; exec bash -l');draw()}
-const NAV=[['Home','home',()=>{shut();$('#page').scrollTo({top:0,behavior:'smooth'})}],['Terminal','term',()=>A.terminal(-1)],['Vox','glasses',()=>A.screen(V+'MainActivity')],['Linux','screen',()=>go(FIRST.find(t=>t.kind=='linux'))],['More','gear',()=>{fresh();more()}]]
-$('#nav').append(...NAV.map(([n,g,f],i)=>{const b=mk('button',{className:i?'':'now',onclick:f});b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${G[g]}"/></svg>`;b.append(n);return b}))
-document.addEventListener('visibilitychange',()=>document.hidden||fresh())
-if(A){tiles=get('tiles.json',FIRST);window.onShell('ready')}
+const allowed = left => sheet(head('Allow once'), mk('p', { className: 't', textContent: 'Android asks for each of these separately.' }), card(...left.map(([k, a, b]) => row(a, () => A.allow(k), { sub: b, end: 'Allow' }))), big('Not now', () => { A.write('home.json', JSON.stringify({ ...mine('home.json', {}), later: true })); shut(); draw() }, 'soft'))
+const updated = () => note('Shell was updated', 'You (or Claude for you) had changed this screen, so you still see your own version of it. The new one may do more.', big('Bring my changes into the new one', () => { shut(); A.carry() }, 'clay'), mk('div', { style: 'height:10px' }), mk('div', { className: 'two' }, big('Use the new one', () => { shut(); call('asItCame', 'old').catch(wrong) }, 'soft'), big('Keep mine', () => { shut(); call('keepMine').then(fresh) }, 'soft')))
+const KIND = { run: ['A command', 'Command', 'htop'], web: ['A web page', 'Address', 'https://…'], tool: ['A web tool on this phone', 'Address', 'http://127.0.0.1:8000/'], page: ['One of my screens', 'File', 'mine.html'], app: ['Another app', 'App id', 'com.android.chrome'], quiet: ['A command, without a terminal', 'Command', ''], screen: ['A part of this app', 'Screen', ''], linux: ['The Linux screen', 'Command', 'linux'] }
+function edit(old) {
+  const t = { name: '', group: tiles[0]?.group || 'Mine', kind: 'run', glyph: 'star', color: 'blue', what: '', ...old }, at = tiles.indexOf(old)
+  const field = (l, k, o = {}) => { const i = mk(o.area ? 'textarea' : 'input', { value: t[k] ?? '', placeholder: o.hint || '', autocapitalize: o.cap || 'off', spellcheck: false, oninput: e => t[k] = e.target.value }); if (o.area) i.rows = 2; return mk('label', {}, l, i) }
+  const move = d => { const j = at + d; if (j < 0 || j >= tiles.length) return; tiles.splice(j, 0, tiles.splice(at, 1)[0]); keepTiles(); shut() }
+  const paint = () => {
+    const k = KIND[t.kind], up = $('#sheet').scrollTop, sel = mk('select', { onchange: e => { t.kind = e.target.value; paint() } }, ...Object.entries(KIND).filter(([x]) => x != 'linux' && x != 'screen' || t.kind == x).map(([v, n]) => mk('option', { value: v, textContent: n[0], selected: v == t.kind })))
+    sheet(head(old ? old.name : 'Add an icon'), old ? null : mk('p', { className: 't', textContent: 'Or tell Claude what you want: “Change this app” makes the icon for you.' }),
+      card(field('Name', 'name', { cap: 'words' }), mk('label', {}, 'What it opens', sel), field(k[1], 'what', { hint: k[2], area: t.kind == 'run' || t.kind == 'quiet' }), ...(t.kind == 'tool' ? [field('Port', 'port', { hint: '8000' }), field('Command that starts it', 'start', { area: 1 }), field('Command that ends it', 'stop', { area: 1 })] : []), field('Section', 'group', { cap: 'sentences' })),
+      card(mk('div', { className: 'sw' }, ...['blue', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple', 'gray', 'ink'].map(c => mk('button', { className: 'c ' + c + (c == t.color ? ' on' : ''), ariaLabel: c, onclick: () => { t.color = c; paint() } }))), mk('div', { className: 'sw' }, ...Object.keys(G).map(g => mk('button', { className: g == t.glyph ? 'on' : '', ariaLabel: g, innerHTML: svg(g), onclick: () => { t.glyph = g; paint() } })))),
+      big(old ? 'Save' : 'Add', () => { if (!t.name.trim()) return; if (t.kind == 'web' && !/^https?:/.test(t.what)) t.what = 'https://' + t.what; tiles = [...tiles]; old ? tiles[at] = t : tiles.push(t); keepTiles(); shut() }),
+      old ? mk('div', { style: 'height:18px' }) : null, old ? card(row('Move earlier', () => move(-1), { g: 'up' }), row('Move later', () => move(1), { g: 'down' }), row('Take it off Home', () => sure('Take ' + old.name + ' off Home?', 'Only the icon goes.', 'Take it off', () => { tiles = tiles.filter(x => x != old); keepTiles() }), { g: 'x', cls: 'red' })) : null)
+    $('#sheet').scrollTop = up
+  }; paint()
+}
+function more() {
+  fresh(); const l = mine('look.json', {}), setLook = o => { A.write('look.json', JSON.stringify({ ...mine('look.json', {}), ...o })); look(); more() }, zoom = +document.body.style.zoom || 1, step = d => setLook({ text: Math.round(Math.min(1.5, Math.max(.85, zoom + d)) * 100) / 100 })
+  sheet(head('Settings'),
+    card(row('Change this app', () => changer(), { g: 'wand', sub: 'Tell Claude what should be different' }), row('What is on now', () => now.open(), { g: 'play', sub: 'Pause, play or stop anything' }), row('Phone control', phone, { g: 'cast', sub: 'Lets Claude and your tools use this phone' })),
+    cap('Look'), chips([['dark', 'Dark'], ['light', 'Light'], ['auto', 'As the phone']], l.theme || 'dark', v => setLook({ theme: v })), card(mk('div', { className: 'size' }, mk('span', { textContent: 'Size of everything' }), ib('minus', 'Smaller', () => step(-.05)), mk('b', { textContent: Math.round(zoom * 100) + '%' }), ib('plus', 'Larger', () => step(.05)))),
+    cap('Shell opens with'), chips([['claude.html', 'Claude'], ['index.html', 'Home'], ['cli', 'Claude in a tab']], st.start, v => A.startWith(v)), mk('div', { style: 'height:2px' }),
+    cap('Allowed'), card(...[['files', 'Your files'], ['awake', 'Keep running'], ['overlay', 'Open screens'], ['mic', 'Microphone']].map(([k, n]) => row(n, () => A.allow(k), { end: st[k] ? 'On' : 'Allow', good: st[k] })), row('Everything else', () => A.allow('all'), { end: 'Open' })),
+    card(row('Terminal settings', () => A.settings(), { g: 'term' }), row('Load the screens again', () => A.reload(), { g: 'undo' }), row('Free space', () => note('Free space', (st.free / 1e9).toFixed(1) + ' GB is free on this phone.'), { g: 'box', end: (st.free / 1e9).toFixed(1) + ' GB', good: st.free > 3e9 })))
+}
+async function phone() {
+  let p = {}; try { p = JSON.parse(await call('phone', 'state')) } catch { }
+  const act = (what, done) => async () => { note('One moment…', 'Talking to Android.', mk('div')); try { await call('phone', what); fresh(); done ? note('Done', done) : phone() } catch (e) { wrong(e) } }
+  sheet(head('Phone control'), mk('p', { className: 't', textContent: p.linked ? 'Shell is linked to this phone. It switches wireless debugging on only while something needs it.' : 'Link Shell to this phone once. After that Claude can look at the screen and tap for you (it asks first), your TV tools work, and nothing needs a computer. You need Wi-Fi.' }),
+    p.linked ? card(row('Connect now', act('on', 'The phone is connected.'), { g: 'cast', end: p.on ? 'On' : '', good: true }), row('Allow all that Shell needs', act('allow', 'Files, microphone, notifications, screens and background work are allowed.'), { g: 'ok', sub: 'Instead of one Android screen for each' }), row('Let background work go on', act(p.keep ? 'unkeep' : 'keep'), { g: 'chip', sub: p.keep ? 'On: Android does not end long jobs. Tap to go back.' : 'Android ends long jobs of apps by itself. This stops that.', end: p.keep ? 'On' : 'Off', good: p.keep }), row('Link again', () => { shut(); A.linkPhone() }, { g: 'key' })) : big('Link this phone', () => note('Three steps', '1. In the screen that opens, turn on “Wireless debugging” and tap its name.\n2. Tap “Pair device with pairing code”.\n3. Pull down the notifications and type the six digits there.', big('Open it', () => { shut(); A.linkPhone() }))))
+}
+
+// ---- all of it
+function fresh() { st = state(); tabs = JSON.parse(A.sessions()); const h = new Date().getHours(); $('.hero h1').textContent = h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; $('.hero small').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); draw() }
+async function others() { try { const t = JSON.parse(await call('text', st.home + '/.ssh/config')).text || ''; hosts = [...new Set(t.split('\n').map(l => l.match(/^\s*host\s+(.+)$/i)?.[1]).filter(Boolean).join(' ').split(/\s+/).filter(h => h && !/[*?!]/.test(h)))].slice(0, 24); if (hosts.length) draw() } catch { } }
+window.goBack = () => { if (document.body.classList.contains('up')) { shut(); return true } if (q.value) { q.value = ''; draw(); return true } return false }
+page.on = { shown() { load(); fresh() }, sessions() { tabs = JSON.parse(A.sessions()); draw() }, ready() { fresh(); others() } }; page.again = () => $('.scroll').scrollTo({ top: 0, behavior: 'smooth' })
+$('#box .orb').innerHTML = svg('spark'); const mic = ib('mic', 'Say it', () => ears.start(q, mic, () => { const w = q.value.trim(); q.value = ''; draw(); if (w) tell(w) })); $('#box').append(mic); $('#box .orb').onclick = () => A.show('claude.html', '{"voice":true}')
+$('.hero').append(ib('wand', 'Change this app', () => changer()), ib('gear', 'Settings', more))
+$('#acts').append(...[['pod', 'Make a podcast', () => makers.podcast()], ['learn', 'Make a lesson', () => makers.lesson()], ['wand', 'New screen', () => makers.screen()], ['plus', 'Add an icon', () => edit()]].map(([g, n, f]) => mk('button', { onclick: f }, glyph(g), n)))
+nav('index.html'); load(); fresh(); others()
 </script></body></html>

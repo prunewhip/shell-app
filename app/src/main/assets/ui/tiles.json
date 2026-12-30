@@ -1,0 +1,22 @@
+[
+ {"name": "Podcasts", "group": "Listen and learn", "kind": "screen", "glyph": "pod", "color": "purple", "what": "scouterkit.ssh.PodcastActivity"},
+ {"name": "Learn", "group": "Listen and learn", "kind": "screen", "glyph": "learn", "color": "orange", "what": "scouterkit.ssh.LearnActivity"},
+ {"name": "Japanese", "group": "Listen and learn", "kind": "screen", "glyph": "music", "color": "pink", "what": "scouterkit.ssh.KiriActivity"},
+ {"name": "Listen", "group": "Listen and learn", "kind": "screen", "glyph": "ear", "color": "red", "what": "scouterkit.ssh.ListenActivity"},
+ {"name": "Glasses", "group": "Glasses", "kind": "screen", "glyph": "glasses", "color": "blue", "what": "scouterkit.ssh.MainActivity"},
+ {"name": "Copilot", "group": "Glasses", "kind": "screen", "glyph": "chat", "color": "teal", "what": "scouterkit.ssh.CopilotActivity"},
+ {"name": "Studio", "group": "Make and play", "kind": "tool", "glyph": "film", "color": "purple", "what": "http://127.0.0.1:8786/", "u": 1, "port": 8786, "start": "u studio", "stop": "u studio stop"},
+ {"name": "Photos", "group": "Make and play", "kind": "tool", "glyph": "photo", "color": "green", "what": "http://127.0.0.1:8781/", "u": 1, "port": 8781, "start": "u photo", "stop": "u photo stop"},
+ {"name": "Vocab game", "group": "Make and play", "kind": "tool", "glyph": "game", "color": "orange", "what": "http://127.0.0.1:8780/", "u": 1, "port": 8780, "start": "u game", "stop": "u game stop"},
+ {"name": "Browse", "group": "Make and play", "kind": "tool", "glyph": "globe", "color": "blue", "what": "!k=$(cat \"$UB/root/browse/.key\"); echo \"http://127.0.0.1:8790/#$k\"", "u": 1, "port": 8790, "start": "u browse start", "stop": "u browse stop"},
+ {"name": "Phone on TV", "group": "At home", "kind": "tool", "glyph": "cast", "color": "pink", "what": "!k=$(cat \"$UB/root/vizio/phone/.key\"); echo \"http://127.0.0.1:8772/pad#$k\"", "u": 1, "port": 8772, "start": "u phone", "stop": "u phone stop", "keep": 1, "adb": 1},
+ {"name": "TV remote", "group": "At home", "kind": "tool", "glyph": "remote", "color": "gray", "what": "!k=$(cat \"$UB/root/vizio/remote/.key\"); echo \"http://127.0.0.1:8770/#$k\"", "u": 1, "port": 8770, "start": "u python3 -I /root/vizio/remote/server.py"},
+ {"name": "Vox TV", "group": "At home", "kind": "screen", "glyph": "tv", "color": "teal", "what": "scouterkit.ssh.TvActivity"},
+ {"name": "Litter Box", "group": "At home", "kind": "screen", "glyph": "cat", "color": "yellow", "what": "home.litterbox.MainActivity"},
+ {"name": "Mute sound bar", "group": "At home", "kind": "quiet", "glyph": "speaker", "color": "ink", "what": "u sony mute", "u": 1},
+ {"name": "Terminal", "group": "Computer", "kind": "run", "glyph": "term", "color": "ink", "what": ""},
+ {"name": "Linux", "group": "Computer", "kind": "linux", "glyph": "screen", "color": "blue", "what": "linux"},
+ {"name": "Claude in a tab", "group": "Computer", "kind": "run", "glyph": "spark", "color": "orange", "what": "u 'f=~/.config/shell-chat/tools.json; claude $([ -f $f ] && echo --mcp-config $f)'", "u": 1},
+ {"name": "Ubuntu", "group": "Computer", "kind": "run", "glyph": "box", "color": "red", "what": "u", "u": 1},
+ {"name": "Graphics chip", "group": "Computer", "kind": "run", "glyph": "chip", "color": "green", "what": "gpu; echo; read -rp \"Enter closes this\""}
+]

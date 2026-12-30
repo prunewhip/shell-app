@@ -3,6 +3,7 @@ package com.termux.app.home;
 import android.annotation.SuppressLint;
 import android.graphics.Color;
 import android.view.View;
+import android.webkit.ConsoleMessage;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -13,10 +14,10 @@ import android.widget.FrameLayout;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.File;
+import java.util.function.Consumer;
 
 /**
- * One of the app's own pages: ~/ui/NAME when that exists, else the one that came with the app (assets/ui/NAME).
+ * One of the app's own pages (Screens says where its file is).
  *
  * Its view is made when it is first shown and dropped when memory is short, so a page keeps what matters in files.
  * Only these pages get the "Android" object (Bridge): they cannot load anything from the network, and every other
@@ -24,28 +25,16 @@ import java.io.File;
  */
 final class OwnPage {
 
-    private static final String BUILT_IN = "file:///android_asset/ui/";
-
     final String name;
     private final HomePanel panel;
     private WebView view;
+    private Consumer<String> tried; // a test out of sight: gets "" or what is wrong
+    private String broke = "";
+    private int loads;
 
     OwnPage(HomePanel panel, String name) {
         this.panel = panel;
         this.name = name;
-    }
-
-    static File dir() {
-        return new File(Commands.HOME, "ui");
-    }
-
-    private String address() {
-        File mine = new File(dir(), name);
-        return mine.isFile() ? "file://" + mine.getAbsolutePath() : BUILT_IN + name;
-    }
-
-    private static boolean isOurs(String url) {
-        return !url.contains("..") && (url.startsWith(BUILT_IN) || url.startsWith("file://" + dir().getAbsolutePath() + "/"));
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -65,17 +54,31 @@ final class OwnPage {
         view.setVerticalScrollBarEnabled(false);
         view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true);
         view.addJavascriptInterface(new Bridge(panel, this), "Android");
-        view.setWebChromeClient(panel.new Chrome(false));
+        view.setWebChromeClient(panel.new Chrome(false) {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                // An error while it starts, not one of something it loads later.
+                if (broke.isEmpty() && m.message().startsWith("Uncaught") && !m.message().contains("in promise"))
+                    broke = m.message() + " (" + String.valueOf(m.sourceId()).replaceFirst(".*/", "") + ", line " + m.lineNumber() + ")";
+                return false;
+            }
+        });
         view.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String url = r.getUrl().toString();
-                if (isOurs(url)) {
+                if (Screens.isOurs(url)) {
                     if (r.isForMainFrame()) panel.show(r.getUrl().getLastPathSegment());
                 } else if (WebPanel.isWeb(r.getUrl())) {
                     panel.web.show(r.getUrl().getHost(), url);
                 }
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                int n = loads;
+                v.postDelayed(() -> { if (view == v && n == loads) look(); }, 700);
             }
 
             @Override
@@ -85,7 +88,29 @@ final class OwnPage {
             }
         });
         panel.layer.addView(view, 0, new FrameLayout.LayoutParams(-1, -1));
-        view.loadUrl(address());
+        load();
+    }
+
+    private void load() {
+        loads++;
+        broke = "";
+        view.loadUrl(panel.screens.address(name) + (tried == null ? "" : "#test"));
+    }
+
+    /** Whether the page has started: every one has its bar at the bottom by now. */
+    private void look() {
+        view.evaluateJavascript("!!(window.onShell&&document.querySelector('nav'))", is -> {
+            String wrong = "true".equals(is) ? tried == null ? "" : broke : broke.isEmpty() ? "It shows nothing." : broke;
+            if (tried != null) { tried.accept(wrong); drop(); }
+            else if (!wrong.isEmpty()) panel.broken(wrong);
+        });
+    }
+
+    /** Loads the page where nobody sees it (shell.js lets it only read then) and says how that went: "" is well. */
+    void test(Consumer<String> done) {
+        tried = done;
+        make();
+        view.setVisibility(View.INVISIBLE);
     }
 
     void show() {
@@ -111,6 +136,7 @@ final class OwnPage {
 
     void drop() {
         if (view == null) return;
+        if (tried == null && name.equals(HomePanel.CLAUDE)) panel.left();
         panel.layer.removeView(view);
         view.destroy();
         view = null;
@@ -121,7 +147,7 @@ final class OwnPage {
     }
 
     void reload() {
-        if (view != null) view.loadUrl(address());
+        if (view != null) load();
     }
 
     /** window.FUNCTION(arguments) in the page, from any thread; nothing when the page is not there. */
