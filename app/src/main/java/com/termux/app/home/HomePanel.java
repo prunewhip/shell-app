@@ -5,13 +5,16 @@ import android.app.AlertDialog;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -27,6 +30,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -344,7 +348,8 @@ public final class HomePanel {
     }
 
     public void trim(int level) {
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) sleep(); else dropPages(false);
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) sleep();
+        else if (level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) dropPages(false); // that one only says that the person left, maybe for a second
     }
 
     /** Android ended the process that draws the pages. */
@@ -441,8 +446,8 @@ public final class HomePanel {
         if (looks.toString().equals(drawn)) return;
         drawn = looks.toString();
         tabs.removeAllViews();
-        tabs.addView(tab("⌂", false, false, v -> show(HOME), null));
-        tabs.addView(tab("✳", false, false, v -> show(CLAUDE), null));
+        tabs.addView(sign(Glyph.HOME, "Home", v -> show(HOME)));
+        tabs.addView(sign(Glyph.SPARK, "Claude", v -> show(CLAUDE)));
         View at = null;
         for (int i = 0; i < all.size(); i++) {
             TerminalSession s = all.get(i);
@@ -451,8 +456,8 @@ public final class HomePanel {
             if (s == current) at = t;
             tabs.addView(t);
         }
-        tabs.addView(tab("+", false, false, v -> newSession(null, null), null));
-        tabs.addView(tab("⌕", false, false, v -> find(), null));
+        tabs.addView(sign(Glyph.PLUS, "New terminal", v -> newSession(null, null)));
+        tabs.addView(sign(Glyph.SEARCH, "Read and search this terminal", v -> find()));
         if (at != null) {
             final View c = at;
             HorizontalScrollView strip = (HorizontalScrollView) tabs.getParent();
@@ -465,6 +470,18 @@ public final class HomePanel {
         if (!TextUtils.isEmpty(s.mSessionName)) return s.mSessionName;
         String title = s.getTitle() == null ? "" : s.getTitle().replaceFirst("^[\\s\\p{So}*·•]+", ""); // Claude turns a little star in front of it
         return title.isEmpty() ? "Terminal " + (i + 1) : title;
+    }
+
+    private View sign(String d, String says, View.OnClickListener tap) {
+        ImageView v = new ImageView(a);
+        int side = (int) (11 * dp), top = (int) (9 * dp);
+        v.setPadding(side, top, side, top);
+        v.setImageDrawable(new Glyph(d, 0xFFB5B2A8));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, null));
+        v.setContentDescription(says);
+        v.setLayoutParams(new LinearLayout.LayoutParams((int) (44 * dp), -1));
+        v.setOnClickListener(tap);
+        return v;
     }
 
     private View tab(String text, boolean on, boolean calls, View.OnClickListener tap, View.OnLongClickListener hold) {
