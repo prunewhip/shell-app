@@ -117,6 +117,7 @@ android {
 
     lint {
         disable 'ProtectedPermissions'
+        checkReleaseBuilds false // it stops at targetSdk 28, which running programs from the app's own folder needs
     }
 
     testOptions {

@@ -1,6 +1,7 @@
 // Vox (scouter_kit/examples/ssh) as part of this app: the same sources, built as a library.
 // shell/prepare-vox.py has pointed its Termux code at this app before Gradle runs.
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     id("com.android.library")
@@ -15,7 +16,7 @@ fun of(what: String) = Regex("$what = \"?([0-9.]+)").find(app)!!.groupValues[1]
 
 android {
     namespace = "scouterkit.ssh"
-    compileSdk = 36
+    compileSdk = 34 // this and Kotlin's rules as in Vox's own build: that is what it was written and tested with
     ndkVersion = "27.3.13750724"
 
     defaultConfig {
@@ -41,7 +42,7 @@ android {
     lint { checkReleaseBuilds = false; abortOnError = false }
     packaging { jniLibs.excludes += "**/libOpenCL.so" }
 }
-kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
+kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17); languageVersion.set(KotlinVersion.KOTLIN_2_1) } }
 
 val copiedAssets = layout.buildDirectory.dir("generated/copied/assets")
 val copiedRes = layout.buildDirectory.dir("generated/copied/res")
