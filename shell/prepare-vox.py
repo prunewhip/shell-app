@@ -39,4 +39,8 @@ s, n = re.subn(r"<activity\b[^>]*>", themed, s)
 # A process of its own: closing Vox gives its memory back, and nothing of it starts by itself until it is opened once.
 s, m = re.subn(r"<(activity|service|receiver|provider)\b", r'<\1 android:process=":vox"', s)
 a = 'android:name=".BluetoothSwitch"'; assert s.count(a) == 1; s = s.replace(a, a + ' android:enabled="false"')
+# These are only started by this app itself, so other apps cannot.
+for name in ("ShortcutActivity", "KiriActivity"):
+    old = re.search(rf'<activity\b[^>]*android:name="\.{name}"[^>]*>', s)[0]; assert 'exported="true"' in old, name
+    s = s.replace(old, old.replace('exported="true"', 'exported="false"'))
 p.write_text(s); print(f"Vox: {n} screens, {m} parts")

@@ -22,7 +22,7 @@
             android:configChanges="fontScale|orientation|screenSize|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|screenLayout|touchscreen|uiMode|smallestScreenSize|density"
             android:resizeableActivity="true"
             android:windowSoftInputMode="stateHidden|adjustNothing"
-            android:exported="true">
+            android:exported="false">
         </activity>
         <activity android:process=":x11"
             android:name=".MainActivity$MainActivityTagged"
@@ -47,8 +47,8 @@
 
 
 
-        <!-- Open to other apps because Termux sends it; MainActivity checks that the sender really is Termux. -->
-        <receiver android:process=":x11" android:name=".LorieApp$Receiver" android:exported="true" tools:ignore="ExportedReceiver">
+        <!-- From the X server, which runs as this app (`linux` starts it), so no other app can send this. -->
+        <receiver android:process=":x11" android:name=".LorieApp$Receiver" android:exported="false">
             <intent-filter>
                 <action android:name="com.termux.x11.CmdEntryPoint.ACTION_START" />
             </intent-filter>

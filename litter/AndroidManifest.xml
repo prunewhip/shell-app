@@ -11,7 +11,7 @@
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
   <application>
-    <activity android:name=".MainActivity" android:label="Litter Box" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="true" android:launchMode="singleTop"
+    <activity android:name=".MainActivity" android:label="Litter Box" android:theme="@android:style/Theme.Material.NoActionBar" android:exported="false" android:launchMode="singleTop"
         android:windowSoftInputMode="adjustResize">
     </activity>
     <service android:name=".LitterService" android:exported="false"
