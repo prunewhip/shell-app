@@ -3,6 +3,7 @@ package com.termux.app.home;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.PowerManager;
@@ -95,7 +96,7 @@ final class Bridge {
 
     @JavascriptInterface
     public void look(String color, boolean light) {
-        panel.main(() -> panel.bars(color, light));
+        panel.main(() -> panel.look(Color.parseColor(color), light));
     }
 
     @JavascriptInterface

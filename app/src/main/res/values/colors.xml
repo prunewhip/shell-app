@@ -1,3 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
+    <!-- the pages' colours in the dark look (shell.css) -->
+    <color name="shell_paper">#131312</color>
+    <color name="shell_ink">#FAF9F5</color>
+    <color name="shell_dim">#B5B2A8</color>
+    <color name="shell_clay">#E8926F</color>
 </resources>

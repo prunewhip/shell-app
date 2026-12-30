@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Handler;
@@ -19,7 +20,6 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -102,6 +102,7 @@ public final class HomePanel {
     private final LinearLayout tabs;
     private String now = CLAUDE;
     private String drawn; // how the tabs look
+    int paper; // behind the pages until they have drawn themselves: the colour they had last
     private boolean front, dead, told, reported;
     private long rendererGoneAt;
     private View fullScreen;
@@ -114,7 +115,10 @@ public final class HomePanel {
         dp = a.getResources().getDisplayMetrics().density;
         tabs = a.findViewById(R.id.shell_tabs);
         layer = new FrameLayout(a);
-        layer.setBackgroundColor(Color.BLACK);
+        // As far as the edges of the screen; the root view keeps what is in it clear of the bars.
+        a.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        paper = a.getPreferences(Context.MODE_PRIVATE).getInt("paper", a.getColor(R.color.shell_paper));
+        paint(paper);
         layer.setClickable(true);
         ((ViewGroup) a.findViewById(R.id.activity_termux_root_relative_layout)).addView(layer,
             new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -222,7 +226,7 @@ public final class HomePanel {
         OwnPage page = pages.get(now);
         if (page != null) page.hide();
         layer.setVisibility(View.GONE);
-        bars("#000000", false);
+        bars(Color.BLACK, false);
         a.getTerminalView().requestFocus();
         focusTerminal(true);
         refresh();
@@ -254,19 +258,28 @@ public final class HomePanel {
         return true;
     }
 
+    private void paint(int color) {
+        a.getWindow().setBackgroundDrawable(new ColorDrawable(color));
+        layer.setBackgroundColor(color);
+    }
+
     private void hideKeyboard() {
         ((InputMethodManager) a.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(layer.getWindowToken(), 0);
     }
 
-    /** The status bar in the page's colour. */
+    /** The colour of the page on the screen. */
+    void look(int color, boolean light) {
+        if (color != paper) a.getPreferences(Context.MODE_PRIVATE).edit().putInt("paper", paper = color).apply();
+        bars(color, light);
+    }
+
+    /** What is behind the bars at the top and the bottom, and whether their signs are dark. */
     @SuppressWarnings("deprecation")
-    void bars(String color, boolean light) {
-        Window w = a.getWindow();
-        int c = Color.parseColor(color);
-        w.setStatusBarColor(c);
-        w.setNavigationBarColor(c);
-        int f = w.getDecorView().getSystemUiVisibility(), l = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        w.getDecorView().setSystemUiVisibility(light ? f | l : f & ~l);
+    private void bars(int color, boolean light) {
+        paint(color);
+        View d = a.getWindow().getDecorView();
+        int f = d.getSystemUiVisibility(), l = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        d.setSystemUiVisibility(light ? f | l : f & ~l);
     }
 
     /** A link of a program in the terminal: true when it was opened. */
@@ -564,7 +577,7 @@ public final class HomePanel {
             fullScreen = v;
             fullScreenDone = done;
             v.setBackgroundColor(Color.BLACK);
-            layer.addView(v, new FrameLayout.LayoutParams(-1, -1));
+            ((ViewGroup) a.getWindow().getDecorView()).addView(v, new FrameLayout.LayoutParams(-1, -1)); // over the bars too
             immersive(true);
         }
 
@@ -607,7 +620,7 @@ public final class HomePanel {
 
     private void leaveFullScreen() {
         if (fullScreen == null) return;
-        layer.removeView(fullScreen);
+        ((ViewGroup) fullScreen.getParent()).removeView(fullScreen);
         fullScreen = null;
         immersive(false);
         wide(false);

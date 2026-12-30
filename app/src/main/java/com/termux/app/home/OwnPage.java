@@ -1,7 +1,6 @@
 package com.termux.app.home;
 
 import android.annotation.SuppressLint;
-import android.graphics.Color;
 import android.view.View;
 import android.webkit.ConsoleMessage;
 import android.webkit.RenderProcessGoneDetail;
@@ -50,7 +49,7 @@ final class OwnPage {
         s.setBlockNetworkLoads(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
-        view.setBackgroundColor(Color.BLACK);
+        view.setBackgroundColor(panel.paper);
         view.setVerticalScrollBarEnabled(false);
         view.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true);
         view.addJavascriptInterface(new Bridge(panel, this), "Android");

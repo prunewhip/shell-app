@@ -13,6 +13,7 @@ One app for everything on this phone: Claude, a real Termux terminal, an editabl
 | `shell/vox/`, `shell/prepare-vox.py` | Vox as a part of this app; its sources come from scouter_kit |
 | `shell/old-termux/` | the `chats` command for a Termux whose Ubuntu has not moved in yet |
 | `shell/test/` | tests of all of it: `shell/test/run.sh` |
+| `shell/test/tour.py` | the finished app on an emulated phone: each screen, the terminal; pictures in the build's `tour` |
 | `lorie/`, `litter/` | the X11 screen (from [Termux:X11](https://github.com/termux/termux-x11)) and the Litter Box |
 | the rest | [termux-app](https://github.com/termux/termux-app) e61a5be |
 
