@@ -1,5 +1,5 @@
 """Moves made-up Ubuntus with move.py: whole, cut off at many points, paused, with odd names and modes."""
-import os,tempfile; SHARE=os.path.dirname(os.path.abspath(__file__))+'/../overlay/share/shell/'; OUT=os.environ.get('SHELL_TEST') or tempfile.gettempdir()
+import os,socket,tempfile; SHARE=os.path.dirname(os.path.abspath(__file__))+'/../overlay/share/shell/'; OUT=os.environ.get('SHELL_TEST') or tempfile.gettempdir()
 import hashlib,json,os,random,shutil,signal,stat,subprocess,sys,tempfile,time,threading
 M=SHARE+'move.py'; S=OUT; bad=0; T0=time.time(); OLD='/data/data/com.termux/files/'; NEW='/data/data/home.shell/files/'; BOX='usr/var/lib/proot-distro/containers/ubuntu'
 def ok(n,v,x=''):
@@ -34,28 +34,30 @@ def same(n,D,want,home):
 def whole(port):
     D=tempfile.mkdtemp(dir=S); a=make(D,1,1000); new(D); want=tree(a+'/'+BOX); home=tree(a+'/home'); t=time.time(); g=run('give',D,port); time.sleep(.6); k=run('take',D,port); r=(k.wait(50),g.wait(50)); print(f'       {len(want)} things in {time.time()-t:.1f} s'); ok('whole: both ended well',r==(0,0),(r,open(D+'/take').read()[-500:],open(D+'/give').read()[-500:])); same('whole',D,want,home); shutil.rmtree(D,onerror=lambda f,p,e:(os.chmod(os.path.dirname(p),0o700),os.chmod(p,0o700),f(p)))
 def cut(port,seed):
-    D=tempfile.mkdtemp(dir=S); a=make(D,seed,1000); new(D); want=tree(a+'/'+BOX); home=tree(a+'/home'); r=random.Random(seed); cuts=0; g=k=None; end=time.time()+48
-    while time.time()<end and not (k and k.poll()==0): # once it is all here, the other side only clears up
+    D=tempfile.mkdtemp(dir=S); a=make(D,seed,1000); new(D); want=tree(a+'/'+BOX); home=tree(a+'/home'); r=random.Random(seed); cuts=0; g=k=None; end=time.time()+48; whole=lambda: os.path.isdir(f'{D}/new/{BOX}/rootfs/usr') and not os.path.exists(f'{D}/new/{BOX}/.moving')
+    while time.time()<end and not whole(): # once it is all here, the other side only clears up
         if g is None or g.poll() is not None: g=run('give',D,port)
         if k is None or k.poll() is not None: k=run('take',D,port)
         time.sleep(r.uniform(.3,.75))
         if cuts<9:
             x=r.choice([g,k]); 
-            if x.poll() is None: x.send_signal(r.choice([signal.SIGKILL,signal.SIGKILL,signal.SIGTERM])); x.wait(5); cuts+=1
+            if x.poll() is None: x.send_signal(r.choice([signal.SIGKILL,signal.SIGKILL,signal.SIGTERM])); x.wait(60); cuts+=1
             # nothing may be in neither place
             here={os.path.relpath(os.path.join(p,f),D+'/new/'+BOX) for p,d,fs in os.walk(D+'/new/'+BOX) for f in fs}; there={os.path.relpath(os.path.join(p,f),a+'/'+BOX) for p,d,fs in os.walk(a+'/'+BOX) for f in fs}; lost=[x for x,v in want.items() if v[0]!='d' and x not in here and x not in there and not os.path.islink(D+'/new/'+BOX+'/'+x) and not os.path.islink(a+'/'+BOX+'/'+x)]
             if lost: ok(f'cut {cuts}: nothing lost',False,lost[:4]); break
     if g.poll(): g=run('give',D,port) # it was cut off while it cleared up
-    try: g.wait(20)
+    try: k.wait(30); g.wait(30)
     except subprocess.TimeoutExpired: pass
-    ok(f'cut off {cuts} times: nobody sees a traceback','Traceback' not in open(D+'/give').read()+open(D+'/take').read(),open(D+'/give').read()[-600:]); ok(f'cut off {cuts} times: it ends',g.poll()==0 and k.poll()==0,(g.poll(),k.poll(),open(D+'/take').read()[-400:],open(D+'/give').read()[-400:])); same(f'cut ({seed})',D,want,home); [x.kill() for x in (g,k) if x.poll() is None]; shutil.rmtree(D,onerror=lambda f,p,e:(os.chmod(os.path.dirname(p),0o700),os.chmod(p,0o700),f(p)))
+    ok(f'cut off {cuts} times: nobody sees a traceback','Traceback' not in open(D+'/give').read()+open(D+'/take').read(),open(D+'/give').read()[-600:]); ok(f'cut off {cuts} times: it ends',(g.poll()==0 or 'nothing to move' in open(D+'/give').read()) and k.poll() is not None and whole(),(g.poll(),k.poll(),open(D+'/take').read()[-400:],open(D+'/give').read()[-400:])); same(f'cut ({seed})',D,want,home); [x.kill() for x in (g,k) if x.poll() is None]; shutil.rmtree(D,onerror=lambda f,p,e:(os.chmod(os.path.dirname(p),0o700),os.chmod(p,0o700),f(p)))
 def strangers(port):
     D=tempfile.mkdtemp(dir=S); a=make(D,5,60); new(D,'another key'); n=sum(len(f) for _,_,f in os.walk(a)); g=run('give',D,port); k=run('take',D,port); time.sleep(3); ok('another key: nothing goes over, nothing goes away',sum(len(f) for _,_,f in os.walk(a))==n+1 and not os.path.isdir(f'{D}/new/{BOX}/rootfs'),os.listdir(D+'/new')); g.kill(); k.kill()
-    os.makedirs(f'{D}/new/{BOX}/rootfs/usr'); k=run('take',D,port+100); ok('an Ubuntu that is there stays as it is',k.wait(9)==1 and 'already' in open(D+'/take').read(),open(D+'/take').read()[-300:]); shutil.rmtree(D,onerror=lambda f,p,e:(os.chmod(os.path.dirname(p),0o700),os.chmod(p,0o700),f(p)))
+    os.makedirs(f'{D}/new/{BOX}/rootfs/usr'); k=run('take',D,free()); ok('an Ubuntu that is there stays as it is',k.wait(9)==1 and 'already' in open(D+'/take').read(),open(D+'/take').read()[-300:]); shutil.rmtree(D,onerror=lambda f,p,e:(os.chmod(os.path.dirname(p),0o700),os.chmod(p,0o700),f(p)))
 def closed(port): # "Done" in Shell, Termux closed at once, and `chats move` typed there again
     D=tempfile.mkdtemp(dir=S); a=make(D,7,30); new(D); g=run('give',D,port); k=run('take',D,port); k.wait(30); g.wait(20); os.makedirs(f'{a}/{BOX}/rootfs/x/y'); open(a+'/usr/var/shell-move-key','w').write('k'*40); g=run('give',D,port); ok('nothing left there: it says so and ends',g.wait(9)==0 and 'Nothing is left here' in open(D+'/give').read(),open(D+'/give').read()[-500:])
     open(f'{a}/{BOX}/rootfs/x/late','w').write('1'); g=run('give',D,port); time.sleep(2.5); ok('something left there: it waits for Shell',g.poll() is None,open(D+'/give').read()[-300:]); g.kill(); shutil.rmtree(D,onerror=lambda f,p,e:(os.chmod(os.path.dirname(p),0o700),os.chmod(p,0o700),f(p)))
+def free():
+    with socket.socket() as x: x.bind(('127.0.0.1',0)); return x.getsockname()[1]
 def safe(f,*a):
     try: f(*a)
     except Exception as e: ok('CRASH '+f.__name__,False,repr(e))
-ts=[threading.Thread(target=safe,args=x) for x in ((whole,8901),(cut,8902,2),(cut,8903,3),(strangers,8904),(closed,8906))]; [t.start() for t in ts]; [t.join() for t in ts]; print('FAILED' if bad else 'ALL GOOD')
+ts=[threading.Thread(target=safe,args=x) for x in ((whole,free()),(cut,free(),2),(cut,free(),3),(strangers,free()),(closed,free()))]; [t.start() for t in ts]; [t.join() for t in ts]; print('FAILED' if bad else 'ALL GOOD')

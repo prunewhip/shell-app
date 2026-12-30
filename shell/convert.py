@@ -24,17 +24,17 @@ def settings(status, read):
 
 with zipfile.ZipFile(src) as a, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as b:
     mine = {os.path.relpath(os.path.join(d, f), overlay) for d, _, fs in os.walk(overlay) for f in fs}
-    names, done = set(a.namelist()) - mine, {}
-    for i in sorted(a.infolist(), key=lambda i: i.filename == STATUS):
+    names = set(a.namelist()) - mine
+    read = lambda name: KEEP.sub(NEW, a.read(name))  # noqa: E731
+    status = settings(read(STATUS), read)  # before anything is written: that changes the entries that reading goes by
+    for i in a.infolist():
         if i.filename in mine:
             continue
         data, n = KEEP.subn(NEW, a.read(i))
         assert len(data) == i.file_size
         swapped += n
-        if i.filename.startswith("etc/") or i.filename.endswith(".conffiles"):
-            done[i.filename] = data
         if i.filename == STATUS:
-            data = settings(data, done.__getitem__)
+            data = status
         b.writestr(i, data, zipfile.ZIP_DEFLATED)
     for name in sorted(mine):
         b.write(os.path.join(overlay, name), name)

@@ -232,7 +232,8 @@ class Giver:
 def give():
     k = key(os.path.join(FROM, BOX, "rootfs/root/.config/shell-chat/key")) or key(os.path.join(FROM, "usr/var/shell-move-key"))
     if not k:
-        sys.exit("Shell does not know this Termux yet. First:  chats link")
+        sys.exit("Shell does not know this Termux yet. First:  chats link" if os.path.isdir(os.path.join(FROM, BOX)) else
+                 "There is no Ubuntu here (any more): nothing to move.")
     spare = os.path.join(FROM, "usr/var/shell-move-key")  # the key itself moves too
     with open(os.open(spare, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
         f.write(k)
@@ -469,7 +470,10 @@ def take():
 
     server = socket.socket()
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("127.0.0.1", PORT))
+    try:
+        server.bind(("127.0.0.1", PORT))
+    except OSError:
+        sys.exit("It is already moving: in another tab, or a program that has not ended yet.")
     server.listen(1)
     server.settimeout(.5)
     print("\n  \033[1mMoving into Shell\033[0m\n  Each file is checked here before the old one goes.\n\n\n\n\n")
