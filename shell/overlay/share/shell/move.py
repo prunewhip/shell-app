@@ -83,15 +83,24 @@ def walk(root, need=0o500):
 
 
 class Giver:
-    def __init__(self, sock, k):
+    def __init__(self, sock):
         self.sock, self.read, self.out = sock, sock.makefile("rb"), sock.makefile("wb", 1 << 20)
+        self.cond, self.sent, self.at, self.waits, self.bad, self.end = threading.Condition(), [], 0, 0, {}, None
+
+    def close(self):
+        for x in (self.out, self.read, self.sock):
+            try:
+                x.close()
+            except OSError:
+                pass  # the line broke; what was still to go over stays here
+
+    def greet(self, k):
         mine, hello = secrets.token_hex(16), json.loads(self.read.readline() or b"{}")
         theirs = str(hello.get("n"))
         self.out.write((json.dumps({"n": mine, "p": proof(k, "give", theirs, mine)}) + "\n").encode())
         self.out.flush()
         if not hmac.compare_digest(str(json.loads(self.read.readline() or b"{}").get("p")), proof(k, "take", mine, theirs)):
             raise Broke("What answers there is not your Shell. Link them again first: chats link")
-        self.cond, self.sent, self.at, self.waits, self.bad, self.end = threading.Condition(), [], 0, 0, {}, None
         threading.Thread(target=self.hear, daemon=True).start()
 
     def hear(self):
@@ -227,14 +236,16 @@ def give():
     spare = os.path.join(FROM, "usr/var/shell-move-key")  # the key itself moves too
     with open(os.open(spare, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
         f.write(k)
-    said = ""
+    said, box = "", os.path.join(FROM, BOX)
     while True:
-        s = None
+        g = None
         try:
             s = socket.create_connection(("127.0.0.1", PORT), 5)
             s.settimeout(None)
+            g = Giver(s)
             print("\nMoving. ", end="", flush=True)
-            bad = Giver(s, k).all()
+            g.greet(k)
+            bad = g.all()
             os.unlink(spare)
             print("\nDone: everything is in Shell now, and runs there.")
             for p, why in list(bad.items())[:20]:
@@ -243,12 +254,15 @@ def give():
         except Broke as e:
             why = str(e)
         except (OSError, ValueError) as e:
-            why = "Waiting for Shell: tap Start there." if s is None else f"The line broke ({e})."
+            if g is None and not (os.path.isdir(box) and any(kind != "d" for kind, _, _ in walk(box))):
+                print("Nothing is left here to move: Ubuntu is in Shell. Should Shell still wait for it, type  chats move  again.")
+                return  # the key stays, for that case
+            why = "Waiting for Shell: tap Start there." if g is None else f"The line broke ({e})."
         finally:
-            if s:
-                s.close()
+            if g:
+                g.close()
         if why != said:
-            print(why + ("" if s is None else " Nothing is lost. It goes on when Shell does; Ctrl+C ends it here."), flush=True)
+            print(why + ("" if g is None else " Nothing is lost. It goes on when Shell does; Ctrl+C ends it here."), flush=True)
             said = why
         time.sleep(1.5)
 

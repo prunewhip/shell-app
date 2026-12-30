@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests of the screens, Claude's side and the mover: about a minute. They need python3, node and playwright (PLAYWRIGHT: the
+# Tests of the screens, Claude's side and the mover: about half a minute. They need python3, node and playwright (PLAYWRIGHT: the
 # folder it is installed in).  run.sh claude  also runs those with the real Claude Code, signed in; they use a few tokens.
 cd "$(dirname "$(realpath "$0")")" || exit 1
 export SHELL_TEST=${SHELL_TEST:-${TMPDIR:-/tmp}/shell-test}; mkdir -p "$SHELL_TEST"; bad=0
@@ -11,8 +11,6 @@ group() { # these at the same time; what went wrong is shown
 		else bad=1; echo "FAIL  $f"; grep -vE '^( *[0-9.]+ )?ok  ' "$SHELL_TEST/$f.log"; fi
 	done
 }
-group screens.py home.mjs files.mjs link.mjs wake.mjs
-group test-move.py
-group test-move-keys.py
+group screens.py home.mjs files.mjs link.mjs wake.mjs test-move.py test-move-keys.py
 [ "$1" = claude ] && { group claude.mjs no-commands.py; group server.py server-bg.py server-tools.py; }
 exit $bad
