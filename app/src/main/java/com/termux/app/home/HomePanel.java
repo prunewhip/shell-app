@@ -215,6 +215,7 @@ public final class HomePanel {
         OwnPage page = pages.get(now);
         if (page != null) page.hide();
         layer.setVisibility(View.VISIBLE);
+        bars(paper, light());
         focusTerminal(false);
     }
 
@@ -274,6 +275,10 @@ public final class HomePanel {
             a.getSplashScreen().setSplashScreenTheme(light ? R.style.Theme_Shell_LightStart : 0);
         }
         bars(color, light);
+    }
+
+    boolean light() {
+        return Color.luminance(paper) > .5f;
     }
 
     /** What is behind the bars at the top and the bottom, and whether their signs are dark. */

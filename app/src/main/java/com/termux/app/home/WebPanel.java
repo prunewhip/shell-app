@@ -1,7 +1,10 @@
 package com.termux.app.home;
 
 import android.annotation.SuppressLint;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -12,6 +15,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -21,6 +25,7 @@ final class WebPanel {
     private final HomePanel panel;
     private final LinearLayout box;
     private final TextView title;
+    private final ImageView[] buttons = new ImageView[4];
     private WebView view;
     private boolean files;
     private String asked = "";
@@ -29,35 +34,41 @@ final class WebPanel {
         this.panel = panel;
         box = new LinearLayout(panel.a);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackgroundColor(Color.BLACK);
         box.setVisibility(View.GONE);
         LinearLayout bar = new LinearLayout(panel.a);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(0xFF1F1E1D);
-        bar.addView(button("‹", "Back", v -> panel.showLast()));
+        bar.addView(button(0, "Back", v -> panel.showLast()));
         title = new TextView(panel.a);
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(15);
+        title.setTextSize(16);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(button("⟳", "Reload", v -> { if (view != null) view.reload(); }));
-        bar.addView(button("↗", "Open in browser", v -> { if (view != null) panel.outside(view.getUrl()); }));
-        bar.addView(button("✕", "Close", v -> close()));
-        box.addView(bar, new LinearLayout.LayoutParams(-1, (int) (48 * panel.dp)));
+        bar.addView(button(1, "Reload", v -> { if (view != null) view.reload(); }));
+        bar.addView(button(2, "Open in browser", v -> { if (view != null) panel.outside(view.getUrl()); }));
+        bar.addView(button(3, "Close", v -> close()));
+        box.addView(bar, new LinearLayout.LayoutParams(-1, (int) (52 * panel.dp)));
         panel.layer.addView(box, new FrameLayout.LayoutParams(-1, -1));
     }
 
-    private TextView button(String text, String says, View.OnClickListener tap) {
-        TextView t = new TextView(panel.a);
-        t.setText(text);
-        t.setTextSize(20);
-        t.setTextColor(0xFFD97757);
-        t.setGravity(Gravity.CENTER);
-        t.setContentDescription(says);
-        t.setLayoutParams(new LinearLayout.LayoutParams((int) (48 * panel.dp), -1));
-        t.setOnClickListener(tap);
-        return t;
+    private ImageView button(int n, String says, View.OnClickListener tap) {
+        ImageView v = buttons[n] = new ImageView(panel.a);
+        int side = (int) (12 * panel.dp), top = (int) (14 * panel.dp);
+        v.setPadding(side, top, side, top);
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33808080), null, null));
+        v.setContentDescription(says);
+        v.setLayoutParams(new LinearLayout.LayoutParams((int) (48 * panel.dp), -1));
+        v.setOnClickListener(tap);
+        return v;
+    }
+
+    /** The bar in the colours of the pages. */
+    private void look() {
+        int ink = panel.light() ? 0xFF171716 : 0xFFFAF9F5;
+        box.setBackgroundColor(panel.paper);
+        title.setTextColor(ink);
+        String[] signs = {Glyph.BACK, Glyph.AGAIN, Glyph.OUT, Glyph.CLOSE};
+        for (int i = 0; i < signs.length; i++) buttons[i].setImageDrawable(new Glyph(signs[i], ink));
     }
 
     static boolean isWeb(Uri u) {
@@ -127,6 +138,7 @@ final class WebPanel {
         if (isNew || !url.equals(asked)) view.loadUrl(url); // the same tool again: as it was left
         asked = url;
         view.onResume();
+        look();
         box.setVisibility(View.VISIBLE);
         panel.webShown();
         view.requestFocus();
