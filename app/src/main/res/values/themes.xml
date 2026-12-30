@@ -12,7 +12,18 @@
     <!-- TermuxApp DayNight DarkActionBar theme. -->
     <style name="Theme.TermuxApp.DayNight.DarkActionBar" parent="Theme.BaseActivity.DayNight.DarkActionBar"/>
     <!-- TermuxApp DayNight NoActionBar theme. -->
-    <style name="Theme.TermuxApp.DayNight.NoActionBar" parent="Theme.BaseActivity.DayNight.NoActionBar"/>
+    <style name="Theme.TermuxApp.DayNight.NoActionBar" parent="Theme.BaseActivity.DayNight.NoActionBar">
+        <!-- The bars look as those of the pages. -->
+        <item name="colorPrimary">@color/shell_bar</item>
+        <item name="colorPrimaryVariant">@color/shell_bar</item>
+        <item name="colorOnPrimary">@color/shell_bar_ink</item>
+        <item name="colorSecondary">@color/red_400</item>
+        <item name="android:windowBackground">@color/shell_bar</item>
+        <item name="android:windowLightStatusBar">@bool/shell_day</item>
+        <item name="android:windowLightNavigationBar">@bool/shell_day</item>
+        <item name="android:navigationBarColor">@color/shell_bar</item>
+    </style>
+    <style name="Theme.MediaViewActivity.DayNight" parent="Theme.TermuxApp.DayNight.NoActionBar"/>
 
 
     <!-- TermuxActivity DayNight NoActionBar theme. -->
@@ -31,6 +42,8 @@
         <!-- The bars show what is behind them: the colour of the page (HomePanel.bars). -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:enforceStatusBarContrast">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
 
@@ -45,7 +58,7 @@
 
         <!-- Extra keys colors. -->
         <item name="extraKeysButtonTextColor">@color/white</item>
-        <item name="extraKeysButtonActiveTextColor">@color/red_400</item>
+        <item name="extraKeysButtonActiveTextColor">@color/shell_clay</item>
         <item name="extraKeysButtonBackgroundColor">@color/black</item>
         <item name="extraKeysButtonActiveBackgroundColor">@color/grey_500</item>
     </style>

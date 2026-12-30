@@ -6,4 +6,12 @@
     <color name="shell_ink">#FAF9F5</color>
     <color name="shell_dim">#B5B2A8</color>
     <color name="shell_clay">#E8926F</color>
+
+    <!-- the screens that came with Termux: by day here, by night in values-night -->
+    <color name="shell_bar">#FAF9F5</color>
+    <color name="shell_bar_ink">#171716</color>
+    <color name="shell_panel">#F0EEE6</color>
+    <color name="red_400">#B24D2A</color>
+    <color name="red_800">#8F3B1E</color>
+    <bool name="shell_day">true</bool>
 </resources>

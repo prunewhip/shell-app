@@ -42,6 +42,7 @@ import com.termux.app.TermuxActivity;
 import com.termux.app.TermuxService;
 import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.termux.shell.command.runner.terminal.TermuxSession;
+import com.termux.shared.theme.NightMode;
 import com.termux.terminal.TerminalSession;
 
 import org.json.JSONException;
@@ -107,6 +108,7 @@ public final class HomePanel {
     private final LinearLayout tabs;
     private String now = CLAUDE;
     private String drawn; // how the tabs look
+    private static boolean isLight;
     int paper; // behind the pages until they have drawn themselves: the colour they had last
     private boolean front, dead, told, reported;
     private long rendererGoneAt;
@@ -187,6 +189,7 @@ public final class HomePanel {
         layer.setVisibility(View.VISIBLE);
         hideKeyboard();
         page.show();
+        terminal(false);
         focusTerminal(false);
     }
 
@@ -221,6 +224,7 @@ public final class HomePanel {
         if (page != null) page.hide();
         layer.setVisibility(View.VISIBLE);
         bars(paper, light());
+        terminal(false);
         focusTerminal(false);
     }
 
@@ -232,6 +236,7 @@ public final class HomePanel {
         OwnPage page = pages.get(now);
         if (page != null) page.hide();
         layer.setVisibility(View.GONE);
+        terminal(true);
         bars(Color.BLACK, false);
         a.getTerminalView().requestFocus();
         focusTerminal(true);
@@ -283,7 +288,13 @@ public final class HomePanel {
     }
 
     boolean light() {
-        return Color.luminance(paper) > .5f;
+        return isLight = Color.luminance(paper) > .5f;
+    }
+
+    /** For the screens that came with Termux: they look as the pages do, unless night-mode in termux.properties says something. */
+    public static String night() {
+        NightMode own = NightMode.getAppNightMode();
+        return (own != NightMode.SYSTEM ? own : isLight ? NightMode.FALSE : NightMode.TRUE).getName();
     }
 
     /** What is behind the bars at the top and the bottom, and whether their signs are dark. */
@@ -552,6 +563,12 @@ public final class HomePanel {
     }
 
     /** Programs that ask for it hear whether they are looked at: Claude Code calls only when it is not. */
+    /** Under a page the terminal goes on, but takes no keyboard and is not read out by a screen reader. */
+    private void terminal(boolean on) {
+        for (int id : new int[]{R.id.shell_tabs_scroll, R.id.drawer_layout}) a.findViewById(id).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        a.findViewById(R.id.terminal_toolbar_view_pager).setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
     private void focusTerminal(boolean on) {
         TerminalSession s = a.getCurrentSession();
         if (s != null && s.isRunning() && s.getEmulator() != null) s.getEmulator().reportFocus(on);

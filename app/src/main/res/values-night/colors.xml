@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="shell_bar">#131312</color>
+    <color name="shell_bar_ink">#FAF9F5</color>
+    <color name="shell_panel">#2B2A28</color>
+    <color name="red_400">#E8926F</color>
+    <color name="red_800">#B24D2A</color>
+    <bool name="shell_day">false</bool>
+</resources>

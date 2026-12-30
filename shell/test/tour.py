@@ -92,7 +92,11 @@ def install():
     with tempfile.TemporaryDirectory() as d:  # a key for this test only
         run("keytool", "-genkeypair", "-keystore", d + "/key", "-storepass", "only-a-test", "-alias", "t", "-dname", "CN=t", "-keyalg", "RSA", "-validity", "9")
         said = run(tools + "/apksigner", "sign", "--ks", d + "/key", "--ks-pass", "pass:only-a-test", "--out", d + "/t.apk", APK)
-        said += run("adb", "install", "-r", "-g", d + "/t.apk", t=300)
+        said += run("adb", "install", "-r", d + "/t.apk", t=300)
+    # what a person allows; not what only a computer can give an app, such as everybody's log, for which Android asks each time
+    wants = set(re.findall(r"^ +(android\.permission\.\w+)", sh(f"dumpsys package {APP}"), re.M)) - {f"android.permission.{x}" for x in
+            ("READ_LOGS", "DUMP", "WRITE_SECURE_SETTINGS", "PACKAGE_USAGE_STATS")}
+    sh("; ".join(f"pm grant {APP} {x} 2>/dev/null" for x in sorted(wants)))
     return ok("it installs", b"Success" in said, said.decode(errors="replace"))
 
 
@@ -116,6 +120,7 @@ def first_start():
     shot("first-start", 1)
     ok("its programs are unpacked", until(lambda: sh(f"[ -x {FILES}/usr/bin/bash ] && echo yes") == "yes", 180))
     shot("claude", 5)
+    ok("no keyboard before it is wanted", "mInputShown=true" not in sh("dumpsys input_method"))
     heavy = [p for p in processes() if ":" in p]
     ok("nothing heavy runs after the start", not heavy, heavy)
     print(sh(f"dumpsys meminfo {APP} | grep -E 'TOTAL PSS|Native Heap|Dalvik Heap'"))
@@ -171,6 +176,8 @@ def light():
     shot("light", 6)
     if tap("Home"):
         shot("light-home", 2)
+    sh(f"am start -W -n {APP}/com.termux.app.activities.SettingsActivity")
+    shot("light-settings", 2)
 
 
 def main():

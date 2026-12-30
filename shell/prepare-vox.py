@@ -29,6 +29,12 @@ for old, new in {
     s = s.replace(old, new)
 p.write_text(s)
 
+# Learn put a switch on its page that sat in a row of its own already: it ended with an error.
+p = main / "kotlin/scouterkit/ssh/LearnActivity.kt"; s = p.read_text()
+s, n = re.subn(r"addView\((toggle\(.*?\) \{[^{}]*\}), lp\(\)[^\n]*\)\n", r"addToggle(\1)\n", s, flags=re.S)
+assert n <= 1 and "addView(toggle(" not in s, "LearnActivity.kt changed: look at its switch"
+p.write_text(s)
+
 # One icon on the home screen (this app's); Vox's screens keep the theme they had from their own <application>.
 p = main / "AndroidManifest.xml"; s = p.read_text()
 s = re.sub(r"<intent-filter>\s*<action android:name=\"android\.intent\.action\.MAIN\" />\s*<category android:name=\"android\.intent\.category\.LAUNCHER\" />\s*</intent-filter>", "", s)
