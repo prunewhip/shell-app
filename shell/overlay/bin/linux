@@ -9,7 +9,7 @@ case "$1" in
 	*) sed -n 2,3p "$0"; exit 1 ;;
 esac
 if ! screen; then
-	export CLASSPATH="$(/system/bin/pm path home.shell </dev/null 2>/dev/null | sed -n 's/^package://p' | head -n 1)"
+	export CLASSPATH="${TERMUX_APP__APK_PATH:-$(pm path home.shell </dev/null 2>/dev/null | sed -n 's/^package://p')}" # the app tells its terminals
 	[ -n "$CLASSPATH" ] || { echo "Cannot find this app's own file"; exit 1; }
 	rm -f "$P/tmp/.X11-unix/X$D" "$P/tmp/.X$D-lock"
 	(unset LD_LIBRARY_PATH LD_PRELOAD; export TMPDIR=$P/tmp

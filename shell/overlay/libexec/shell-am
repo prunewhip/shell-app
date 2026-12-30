@@ -1,0 +1,3 @@
+#!/data/data/home.shell/files/usr/bin/sh
+# am, through the app itself (termux-am-socket). The am.apk of Termux says it is com.termux, and Android refuses that in here.
+exec /data/data/home.shell/files/usr/bin/termux-am "$@"
