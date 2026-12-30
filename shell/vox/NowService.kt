@@ -60,6 +60,8 @@ class NowService : Service() {
     private var session: MediaSession? = null
     private var wake: PowerManager.WakeLock? = null
     private var pausedAt = 0L
+    private var front = MAKER // the notification that keeps this service alive, and what it looks like
+    private var shown: Notification? = null
     private val unplugged = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) { PodcastPlayer.pause() }
     }
@@ -87,8 +89,8 @@ class NowService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
-        // Android wants the notification at once, whatever comes of the order.
-        startForeground(MAKER, making("One moment", "", -1, false))
+        // Android wants a notification at once, whatever comes of the order: the one that is there, so that nothing flickers.
+        shown?.let { startForeground(front, it) } ?: startForeground(MAKER, making("One moment", "", -1, false))
         wrong = ""
         obey(i?.getStringExtra("do") ?: "", i)
         look()
@@ -109,10 +111,10 @@ class NowService : Service() {
                 val f = i?.getStringExtra("path")?.let { File(it) }
                 val j = Podcasts.job
                 if (f == null) { if (p.file != null) p.play() else if (j != null) p.listen(this, j, j.title) }
+                else if (p.file == f) p.play()
                 else if (j != null && !j.finished && Podcasts.audioOf(j.script) == f) { if (!p.listen(this, j, j.title)) wrong = "A few seconds more: it has only just begun." }
                 else if (!f.canRead()) wrong = "This cannot be played: ${f.name}"
-                else if (p.file != f) p.toggle(this, f, i.getStringExtra("title") ?: f.nameWithoutExtension)
-                else p.play()
+                else p.toggle(this, f, i.getStringExtra("title") ?: f.nameWithoutExtension)
             }
             "pause" -> p.pause()
             "stop" -> p.stop()
@@ -183,13 +185,16 @@ class NowService : Service() {
         if (first == null) {
             session?.release()
             session = null
+            shown = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             nm.cancel(PLAYER)
             nm.cancel(MAKER)
             stopSelf()
             return
         }
-        startForeground(if (player != null) PLAYER else MAKER, first)
+        front = if (player != null) PLAYER else MAKER
+        shown = first
+        startForeground(front, first)
         if (player != null && maker != null) nm.notify(MAKER, maker)
         else nm.cancel(if (player != null) MAKER else PLAYER)
         if (maker != null) main.postDelayed(tick, 3000)
