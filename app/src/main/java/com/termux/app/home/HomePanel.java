@@ -74,6 +74,7 @@ import java.util.concurrent.TimeoutException;
  * Now       what plays, is made or works at the moment, with pause, play and stop
  * Voice     listening and speaking      Viewer  files of every kind     Commands  programs without a terminal
  * Parts     heavier parts, on demand    PhoneLink adb to this phone itself
+ * Glyph     the signs of the native bars   FirstStart "Getting ready", the first time
  *
  * Only the page that is looked at is made. Pages that are not are dropped after five minutes in the background, all
  * of them after twenty when Claude is not working, or when Android asks for memory.
