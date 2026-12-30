@@ -71,7 +71,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-        with: { submodules: true }
+        with: { submodules: recursive }
       - uses: actions/checkout@v4
         with: { repository: prunewhip/scouter_kit, ref: phone-termux-screen, path: vox-src, fetch-depth: 50 }
       - run: git -C vox-src checkout -q "$VOX" && python3 shell/prepare-vox.py vox-src/examples/ssh
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17", cache: gradle }
       - run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VOX" "ndk;$NDK_TERM" "cmake;3.31.6" "platforms;android-36" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VOX" "ndk;$NDK_TERM" "cmake;3.31.6" "platforms;android-34" "platforms;android-36" > /dev/null
           sudo apt-get update -qq && sudo apt-get install -y -qq ccache > /dev/null
       - run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
         env: { CMAKE_C_COMPILER_LAUNCHER: ccache, CMAKE_CXX_COMPILER_LAUNCHER: ccache, CCACHE_MAXSIZE: 1G }
