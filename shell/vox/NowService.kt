@@ -35,6 +35,7 @@ class NowService : Service() {
         private const val MAKER = 7311
         private val main = Handler(Looper.getMainLooper())
         private var here: NowService? = null
+        private var told: Podcasts.Job? = null // the one whose failure has been said
 
         // Something began, changed or ended, also when one of Vox's own screens did it.
         fun poke(c: Context?) {
@@ -114,7 +115,7 @@ class NowService : Service() {
                 else if (p.file == f) p.play()
                 else if (j != null && !j.finished && Podcasts.audioOf(j.script) == f) { if (!p.listen(this, j, j.title)) wrong = "A few seconds more: it has only just begun." }
                 else if (!f.canRead()) wrong = "This cannot be played: ${f.name}"
-                else p.toggle(this, f, i.getStringExtra("title") ?: f.nameWithoutExtension)
+                else p.toggle(this, f, i?.getStringExtra("title") ?: f.nameWithoutExtension)
             }
             "pause" -> p.pause()
             "stop" -> p.stop()
@@ -159,7 +160,7 @@ class NowService : Service() {
     private fun look() {
         main.removeCallbacks(tick)
         val p = PodcastPlayer
-        if (Podcasts.job?.finished != false && KokoroModel.ready(this)) {
+        if (Podcasts.job?.finished != false && KokoroModel.bench?.finished != false && KokoroModel.ready(this)) {
             while (waiting.isNotEmpty() && Podcasts.makeFile(this, waiting.removeFirst()) == null) { /* nothing in it to read */ }
         }
         prefs().edit().putString("now_waiting", waiting.joinToString("\n") { it.name }).apply()
@@ -223,7 +224,10 @@ class NowService : Service() {
                 .put("at", System.currentTimeMillis()).put("on", p.playing && !p.waiting).put("wait", p.waiting).put("early", p.early))
         }
         val last = Podcasts.job
-        if (last?.error != null && last.error != "Stopped" && wrong.isEmpty()) wrong = last.error!!
+        if (last !== told && last?.error != null) {
+            told = last
+            if (last.error != "Stopped" && wrong.isEmpty()) wrong = last.error!!
+        }
         o.put("wrong", wrong)
         sendBroadcast(Intent(SAYS).setPackage(packageName).putExtra("now", o.toString()))
     }
