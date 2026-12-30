@@ -50,6 +50,8 @@ looks at the screen or taps; a change of the app has neither commands nor intern
 unless `allow-external-apps` is on and the person grants the permission. sshd and the X server listen on 127.0.0.1 only, sshd
 takes keys only, adb is a socket of this app's own, and packages are checked against Termux's signature.
 
-**Builds** (GitHub Actions) come out unsigned; `shell/sign.py` signs the APK on the phone, with a key that stays there.
+**Builds.** `shell/build.sh` builds the app on any x86-64 Linux with Java 17, Python 3, gcc and bison, and fetches the rest itself; GitHub
+Actions uses it too. The APK comes out unsigned; `shell/sign.py` signs it on the phone, with a key that stays there. A newer Vox: put its
+commit and the checksum of its published app into `shell/vox/version`.
 
 GPLv3, like Termux (see LICENSE.md and the notices in each part).

@@ -11,6 +11,7 @@ plugins {
 val ssh = projectDir.parentFile // examples/ssh
 val third = ssh.resolve("native/third_party")
 val kit = ssh.resolve("../..")
+val ready = ssh.resolve("native/ready") // the native part, compiled before (shell/get-vox.sh); without it Gradle compiles it
 val app = ssh.resolve("app/build.gradle.kts").readText()
 fun of(what: String) = Regex("$what = \"?([0-9.]+)").find(app)!!.groupValues[1]
 
@@ -33,7 +34,7 @@ android {
             }
         }
     }
-    externalNativeBuild { cmake { path = ssh.resolve("native/CMakeLists.txt"); version = "3.31.6" } }
+    if (!ready.exists()) externalNativeBuild { cmake { path = ssh.resolve("native/CMakeLists.txt"); version = "3.31.6" } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -61,7 +62,7 @@ android.sourceSets.getByName("main") {
     assets.srcDir(copiedAssets)
     res.srcDir(copiedRes)
     java.srcDir(kit.resolve("third_party/sherpa_onnx_kotlin"))
-    jniLibs.srcDir("$third/sherpa/jniLibs")
+    jniLibs.srcDir(if (ready.exists()) ready else third.resolve("sherpa/jniLibs"))
 }
 tasks.named("preBuild") { dependsOn(copyAssets, copyRes) }
 
