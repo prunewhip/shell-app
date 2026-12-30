@@ -1,0 +1,9 @@
+include ':app', ':termux-shared', ':terminal-emulator', ':terminal-view'
+include ':lorie', ':shell-loader:stub' // the Linux screen (Termux:X11)
+include ':litter'
+// Vox, from its own repository (CI puts it in vox-src and runs shell/prepare-vox.py)
+if (file('vox-src/examples/ssh/app/shell.gradle.kts').exists()) {
+    include ':vox'
+    project(':vox').projectDir = file('vox-src/examples/ssh/app')
+    project(':vox').buildFileName = 'shell.gradle.kts'
+}

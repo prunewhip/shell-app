@@ -1,0 +1,71 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  VOX: aa5592d # the Vox commit in this app (scouter_kit, branch phone-termux-screen)
+  NDK_VOX: 27.3.13750724
+  NDK_TERM: 29.0.14206865
+jobs:
+  bootstrap: # the programs that come with the app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: shell/build-bootstrap.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: bootstrap, path: app/src/main/cpp/bootstrap-aarch64.zip, compression-level: 0, retention-days: 5 }
+  native: # what Vox's native part needs, kept between builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: prunewhip/scouter_kit, ref: phone-termux-screen, path: vox-src, fetch-depth: 50 }
+      - run: git -C vox-src checkout -q "$VOX"
+      - id: third
+        uses: actions/cache@v4
+        with:
+          path: vox-src/examples/ssh/native/third_party
+          key: vox-third-${{ hashFiles('vox-src/examples/ssh/native/third_party/*.sh') }}
+      - if: steps.third.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VOX" "cmake;3.31.6" > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build libssl-dev zlib1g-dev > /dev/null
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK_VOX"; cd vox-src/examples/ssh/native/third_party
+          ./build.sh; ./fetch_sherpa.sh sherpa; ./fetch_llama.sh llama; ./fetch_opencl.sh opencl
+  apk:
+    needs: [bootstrap, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: actions/checkout@v4
+        with: { repository: prunewhip/scouter_kit, ref: phone-termux-screen, path: vox-src, fetch-depth: 50 }
+      - run: git -C vox-src checkout -q "$VOX"
+      - uses: actions/cache/restore@v4
+        with:
+          path: vox-src/examples/ssh/native/third_party
+          key: vox-third-${{ hashFiles('vox-src/examples/ssh/native/third_party/*.sh') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with: { name: bootstrap, path: app/src/main/cpp }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - run: python3 shell/prepare-vox.py vox-src/examples/ssh
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VOX" "ndk;$NDK_TERM" "cmake;3.31.6" "platforms;android-36" > /dev/null
+      - run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+      - run: |
+          mkdir out; cp app/build/outputs/apk/release/*.apk out/shell-unsigned.apk
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$bt/zipalign" -c -P 16 4 out/shell-unsigned.apk && echo aligned
+          "$bt/aapt2" dump badging out/shell-unsigned.apk | grep -E '^package|Sdk|launchable'; ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: out/shell-unsigned.apk, compression-level: 0, retention-days: 14 }

@@ -1,0 +1,1 @@
+DPkg::Pre-Install-Pkgs { "/data/data/home.shell/files/usr/libexec/shell-rename"; };

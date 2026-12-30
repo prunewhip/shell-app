@@ -1,0 +1,23 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# linux        start the Linux phone interface on this app's own screen
+# linux stop   shut it down
+P=/data/data/home.shell/files/usr D=3 LOG=$HOME/.linux.log
+screen() { pgrep -f '[l]inux-screen' >/dev/null; }
+case "$1" in
+	stop) pkill -f 'shell/[p]hone-shell$'; sleep 1; pkill -f '[l]inux-screen'; exit 0 ;;
+	'' | start) ;;
+	*) sed -n 2,3p "$0"; exit 1 ;;
+esac
+if ! screen; then
+	export CLASSPATH="$(/system/bin/pm path home.shell </dev/null 2>/dev/null | sed -n 's/^package://p' | head -n 1)"
+	[ -n "$CLASSPATH" ] || { echo "Cannot find this app's own file"; exit 1; }
+	rm -f "$P/tmp/.X11-unix/X$D" "$P/tmp/.X$D-lock"
+	(unset LD_LIBRARY_PATH LD_PRELOAD; export TMPDIR=$P/tmp
+	 exec setsid nohup /system/bin/app_process -Xnoimage-dex2oat / --nice-name=linux-screen com.termux.x11.CmdEntryPoint :$D -nolisten tcp >"$LOG" 2>&1 </dev/null) &
+	for _ in $(seq 40); do [ -S "$P/tmp/.X11-unix/X$D" ] && break; sleep 0.25; done
+	[ -S "$P/tmp/.X11-unix/X$D" ] || { echo "The screen did not start:"; cat "$LOG"; exit 1; }
+fi
+am start -n home.shell/com.termux.x11.MainActivity >/dev/null 2>&1
+S=$P/var/lib/proot-distro/containers/ubuntu/rootfs/root/linux-phone/shell/session
+[ -x "$S" ] || { echo "The screen is on (DISPLAY=:$D). The phone interface comes with your Ubuntu."; exit 0; }
+pgrep -f 'shell/[p]hone-shell$' >/dev/null || exec proot-distro login ubuntu --shared-tmp --work-dir /root -- env DISPLAY=:$D /root/linux-phone/shell/session >>"$LOG" 2>&1

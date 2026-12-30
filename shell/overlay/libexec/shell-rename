@@ -1,0 +1,29 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# Official Termux packages are compiled for /data/data/com.termux. This app is home.shell: the same
+# length, so the name can be swapped inside a package without moving a single byte.
+# apt sends the .deb files it is about to install (already checked against the signed index) on stdin;
+# they can also be given as arguments: shell-rename some.deb
+set -e
+export LC_ALL=C
+OLD=com.termux NEW=home.shell
+# Java class names keep the old name, since the app's code still lives in com.termux.*
+SWAP='s/com\.termux/home.shell/g;s/home\.shell\.app\.\([A-Z]\)/com.termux.app.\1/g;s/home\.shell\.\(termuxam\|x11\|shared\|terminal\|view\)/com.termux.\1/g'
+one() {
+	local deb=$1 t l to
+	[ "$(dpkg-deb --fsys-tarfile "$deb" | tar -t | grep -c "^\./data/data/$OLD/")" -gt 0 ] || return 0
+	t=$(mktemp -d "${TMPDIR:-/data/data/home.shell/files/usr/tmp}/rename.XXXXXX")
+	dpkg-deb -R "$deb" "$t/p"
+	mv "$t/p/data/data/$OLD" "$t/p/data/data/$NEW"
+	{ grep -rlZF --binary-files=text "$OLD" "$t/p" || true; } | xargs -0 -r sed -i --follow-symlinks "$SWAP"
+	find "$t/p" -type l -lname "*$OLD*" -print0 | while IFS= read -r -d '' l; do
+		to=$(readlink "$l"); ln -sfn "${to//$OLD/$NEW}" "$l"
+	done
+	if [ -f "$t/p/DEBIAN/md5sums" ]; then
+		(cd "$t/p"; find data -type f -print0 | xargs -0 -r md5sum > DEBIAN/md5sums)
+	fi
+	dpkg-deb -Znone -b "$t/p" "$t/new.deb" > /dev/null
+	cat "$t/new.deb" > "$deb"
+	rm -rf "$t"
+}
+if [ $# -gt 0 ]; then for f; do one "$f"; done
+else while IFS= read -r f; do [ -f "$f" ] && one "$f"; done; fi

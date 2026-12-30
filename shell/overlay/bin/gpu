@@ -1,0 +1,4 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# gpu: which graphics driver programs here get
+. /data/data/home.shell/files/usr/etc/profile.d/shell-gpu.sh
+vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|driverName|driverInfo|apiVersion' || { echo "No GPU driver answered"; exit 1; }

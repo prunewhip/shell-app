@@ -1,0 +1,8 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# u            a shell in Ubuntu
+# u COMMAND    that command in Ubuntu
+if [ ! -d /data/data/home.shell/files/usr/var/lib/proot-distro/containers/ubuntu ]; then
+	echo "Ubuntu is not in this app yet. 'proot-distro install ubuntu' puts a new one here."; exit 1
+fi
+[ $# = 0 ] && exec proot-distro login ubuntu
+exec proot-distro login ubuntu -- bash -ic "$*"
