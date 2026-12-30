@@ -1,10 +1,10 @@
 /* The look every page of the app shares. Colours and sizes are set once here, for dark and light. */
 @font-face{font-family:Inter;src:url(inter.woff2);font-weight:400 700;font-display:block}
-@font-face{font-family:Serif;src:url(serif.woff2);font-weight:400 600;font-display:block}
-@font-face{font-family:Serif;src:url(serif-italic.woff2);font-style:italic;font-display:block}
+@font-face{font-family:Reading;src:url(serif.woff2);font-weight:400 600;font-display:block}
+@font-face{font-family:Reading;src:url(serif-italic.woff2);font-style:italic;font-display:block}
 @font-face{font-family:Mono;src:url(mono.woff2);font-display:block}
 :root{--bg:#131312;--bar:#1b1a19;--card:#1f1e1d;--card2:#2b2a28;--card3:#3a3835;--line:#ffffff17;--shine:#ffffff12;--ink:#faf9f5;--dim:#b5b2a8;--clay:#e8926f;--fill:linear-gradient(155deg,#ec9874,#c25a38);--main:#faf9f5;--onmain:#171716;--good:#8cc873;--bad:#f58b80;--code:#191817;--glow:#e8926f26;--lift:0 14px 34px -12px #000a;
---sans:Inter,system-ui,Roboto,sans-serif;--serif:Serif,"Noto Serif",Georgia,serif;--mono:Mono,"Droid Sans Mono",monospace;--ease:cubic-bezier(.2,.85,.25,1);color-scheme:dark}
+--sans:Inter,system-ui,Roboto,sans-serif;--serif:Reading,"Noto Serif",Georgia,serif;--mono:Mono,"Droid Sans Mono",monospace;--ease:cubic-bezier(.2,.85,.25,1);color-scheme:dark}
 :root.light{--bg:#faf9f5;--bar:#fff;--card:#fff;--card2:#f0eee6;--card3:#e3e0d5;--line:#1413121f;--shine:#fff;--ink:#171716;--dim:#5f5d55;--clay:#b24d2a;--fill:linear-gradient(155deg,#dd7a53,#b24d2a);--main:#1f1e1d;--onmain:#faf9f5;--good:#38752a;--bad:#b0342a;--code:#f5f3ec;--glow:#e8926f38;--lift:0 14px 34px -14px #5b4a3a59;color-scheme:light}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--sans);letter-spacing:-.006em;overflow:hidden;user-select:none;-webkit-user-select:none}
@@ -63,13 +63,13 @@ nav .mid{flex:none;width:58px;margin:0 4px;border-radius:50%;color:#fff;backgrou
 .deck input[type=range]{-webkit-appearance:none;width:100%;height:44px;margin-top:4px;background:linear-gradient(90deg,var(--clay) var(--v,0%),var(--card3) var(--v,0%)) center/100% 5px no-repeat}.deck input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:11px;background:var(--main);box-shadow:0 2px 6px #0006}
 .deck .time{display:flex;justify-content:space-between;color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}.bar{height:6px;border-radius:3px;background:var(--card3);margin-top:14px;overflow:hidden}.bar::after{content:"";display:block;height:100%;border-radius:3px;background:var(--clay);transform-origin:0 0;transform:scaleX(var(--p,0))}
 /* text from Claude and from files */
-.md{font-family:var(--serif);font-size:17.5px;line-height:1.62;letter-spacing:0;overflow-wrap:anywhere}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md{font-family:var(--serif);font-size:17.5px;line-height:1.62;letter-spacing:-.008em;overflow-wrap:anywhere}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
 .md p,.md ul,.md ol,.md blockquote,.md .code,.md .tab{margin:0 0 14px}.md h1,.md h2,.md h3,.md h4{font:600 20px/1.35 var(--sans);letter-spacing:-.018em;margin:24px 0 9px}.md h1{font-size:25px}.md h3,.md h4{font-size:17.5px}
 .md ul,.md ol{padding-left:24px}.md li{margin:6px 0}.md li>ul,.md li>ol{margin:6px 0}.md li>p{margin-bottom:6px}.md li::marker{color:var(--dim)}.md a{color:var(--clay);text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .md blockquote{border-left:3px solid var(--card3);padding-left:14px;color:var(--dim)}.md hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 .md code{font:14.5px/1.5 var(--mono);background:var(--card2);border-radius:7px;padding:2px 6px}.md code.path{color:var(--clay)}
 .code{background:var(--code);border:1px solid var(--line);border-radius:18px;overflow:hidden}.code .cap{display:flex;align-items:center;justify-content:space-between;font:500 14px var(--sans);color:var(--dim);padding:0 4px 0 16px;height:46px;border-bottom:1px solid var(--line)}
-.code .cap button{height:46px;padding:0 14px;color:var(--ink);font-weight:600}.code pre{overflow-x:auto;padding:14px 16px;font:14px/1.6 var(--mono);letter-spacing:0}
+.code .cap button{height:46px;padding:0 14px;color:var(--ink);font-weight:600}.say{font:600 19px/1.4 var(--mono);padding:14px 18px;margin:-6px 0 18px;background:var(--code);border-radius:14px;user-select:text}.code pre{overflow-x:auto;padding:14px 16px;font:14px/1.6 var(--mono);letter-spacing:0}
 .tab{overflow-x:auto;border:1px solid var(--line);border-radius:18px}.tab table{border-collapse:collapse;font:15px/1.45 var(--sans);min-width:100%}.tab th,.tab td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.tab tr:last-child td{border-bottom:0}.tab th{color:var(--dim);font-weight:600;white-space:nowrap}
 .k{color:#e2ab74}.s{color:#a9c98a}.c{color:var(--dim);font-style:italic}.n{color:#97bfde}:root.light .k{color:#8d4a17}:root.light .s{color:#3b6b1f}:root.light .n{color:#1f5a86}
 mark{background:#e8926f59;color:inherit;border-radius:4px}mark.at{background:var(--clay);color:#171716}

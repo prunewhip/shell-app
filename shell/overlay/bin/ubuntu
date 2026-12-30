@@ -1,0 +1,13 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# ubuntu                    a shell in Ubuntu
+# ubuntu [OPTIONS --] CMD   runs CMD there (options of proot-distro login, as --shared-tmp)
+# In there, the paths of the old Termux lead to this app, so scripts that name them go on working.
+R=/data/data/home.shell/files/usr/var/lib/proot-distro/containers/ubuntu
+if [ ! -d "$R/rootfs/usr" ] || [ -e "$R/.moving" ]; then
+	[ -e "$R/.moving" ] && echo "Ubuntu has not moved in completely yet: move-in goes on with it." || echo "Ubuntu is not in this app yet: claude-setup puts a new one here, move-in brings the one from Termux."
+	exit 1
+fi
+o=(--bind /data/data/home.shell:/data/data/com.termux)
+case "$1" in --*) while [ $# -gt 0 ] && [ "$1" != -- ]; do o+=("$1"); shift; done; shift ;; esac
+[ $# = 0 ] && exec proot-distro login ubuntu "${o[@]}"
+exec proot-distro login ubuntu "${o[@]}" -- "$@"

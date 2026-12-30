@@ -45,14 +45,15 @@ function draw() {
   const chats = kept('chats', []).filter(c => !c.textOnly).slice(0, 2), left = [['files', 'Your files', 'So you can open Downloads and photos'], ['awake', 'Keep running', 'So Android does not stop work in the background'], ['overlay', 'Open screens', 'So Claude and commands can bring up a screen']].filter(n => !st[n[0]]), old = st.old || []
   $('#cards').replaceChildren(...[
     old.length && card(row('Shell was updated', updated, { g: 'wand', sub: 'You had changed ' + old.map(n => n.replace(/\..*/, '')).join(', ') + ' before. Choose which one you want.', end: 'Look' })),
+    !st.ubuntu && card(row('Bring everything from Termux', moving, { g: 'down', sub: 'Then Shell needs no other app', end: 'Open' })),
     left.length && !mine('home.json', {}).later && card(row('Finish setting up', () => allowed(left), { g: 'key', sub: left.length == 1 ? left[0][1] : left.length + ' things to allow', end: 'Open' })),
     chats.length && card(...chats.map(c => row(c.title, () => A.show('claude.html', JSON.stringify({ chat: c.id, title: c.title })), { g: 'chat', sub: when(c.when * 1000) })))].filter(Boolean))
 }
 // What you type: Claude can have it, and everything of yours that has these words
 function find(words, low, all) {
   const has = s => low.split(/\s+/).every(w => String(s).toLowerCase().includes(w)), hit = tiles.filter(t => has(t.name)), chats = kept('chats', []).filter(c => has(c.title + ' ' + c.last)).slice(0, 4), top = hit[0]?.name.toLowerCase().startsWith(low)
-  const ask = row('Ask Claude', () => { q.value = ''; tell(words) }, { g: 'spark', sub: words, end: top ? '' : '↵' })
-  all.replaceChildren(...[top && section('Open', hit), card(ask, row('Run it in the terminal', () => { q.value = ''; A.run(words.split(' ')[0], words + '; exec bash -l') }, { g: 'term' })), !top && hit.length && section('Open', hit),
+  const ask = row('Ask Claude', () => { q.value = ''; draw(); tell(words) }, { g: 'spark', sub: words, end: top ? '' : '↵' })
+  all.replaceChildren(...[top && section('Open', hit), card(ask, row('Run it in the terminal', () => { q.value = ''; draw(); A.run(words.split(' ')[0], words + '; exec bash -l') }, { g: 'term' })), !top && hit.length && section('Open', hit),
   chats.length && cap('Chats'), chats.length && card(...chats.map(c => row(c.title, () => A.show('claude.html', JSON.stringify({ chat: c.id, title: c.title })), { g: 'chat', sub: when(c.when * 1000) }))), files.length && cap('Files'), files.length && card(...files.map(f => row(f.name, () => A.show('files.html', f.path), { g: KINDG[kind(f.name)], sub: when(f.when) + ' · ' + size(f.size) })))].filter(Boolean))
 }
 let wait; q.oninput = () => { files = []; draw(); clearTimeout(wait); const w = q.value.trim(); if (w.length > 2 && st.files) wait = setTimeout(async () => { try { const r = JSON.parse(await call('recent', '[]', w, 6)).files; if (q.value.trim() == w) { files = r; draw() } } catch { } }, 260) }
@@ -96,9 +97,10 @@ async function phone() {
 function fresh() { st = state(); tabs = JSON.parse(A.sessions()); const h = new Date().getHours(); $('.hero h1').textContent = h < 5 ? 'Still up?' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; $('.hero small').textContent = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }); draw() }
 async function others() { try { const t = JSON.parse(await call('text', st.home + '/.ssh/config')).text || ''; hosts = [...new Set(t.split('\n').map(l => l.match(/^\s*host\s+(.+)$/i)?.[1]).filter(Boolean).join(' ').split(/\s+/).filter(h => h && !/[*?!]/.test(h)))].slice(0, 24); if (hosts.length) draw() } catch { } }
 window.goBack = () => { if (document.body.classList.contains('up')) { shut(); return true } if (q.value) { q.value = ''; draw(); return true } return false }
-page.on = { shown() { load(); fresh() }, sessions() { tabs = JSON.parse(A.sessions()); draw() }, ready() { fresh(); others() } }; page.again = () => $('.scroll').scrollTo({ top: 0, behavior: 'smooth' })
+const told = () => { const m = A.take(); if (m && /"move"/.test(m)) moving(true) }
+page.on = { shown() { load(); fresh(); told() }, sessions() { tabs = JSON.parse(A.sessions()); draw() }, ready() { fresh(); others() } }; page.again = () => $('.scroll').scrollTo({ top: 0, behavior: 'smooth' })
 $('#box .orb').innerHTML = svg('spark'); const mic = ib('mic', 'Say it', () => ears.start(q, mic, () => { const w = q.value.trim(); q.value = ''; draw(); if (w) tell(w) })); $('#box').append(mic); $('#box .orb').onclick = () => A.show('claude.html', '{"voice":true}')
 $('.hero').append(ib('wand', 'Change this app', () => changer()), ib('gear', 'Settings', more))
 $('#acts').append(...[['pod', 'Make a podcast', () => makers.podcast()], ['learn', 'Make a lesson', () => makers.lesson()], ['wand', 'New screen', () => makers.screen()], ['plus', 'Add an icon', () => edit()]].map(([g, n, f]) => mk('button', { onclick: f }, glyph(g), n)))
-nav('index.html'); load(); fresh(); others()
+nav('index.html'); load(); fresh(); others(); told()
 </script></body></html>

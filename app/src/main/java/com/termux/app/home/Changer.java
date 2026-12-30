@@ -80,8 +80,11 @@ final class Changer implements ChatLink.Events {
     /** The last change did not start: Claude hears why, and goes on from there. */
     void again() {
         String why;
-        synchronized (this) { why = broke; }
-        send("The app tried your change and it did not start, so the person still sees the version from before. The error: " + why + "\nFind the reason and repair it.", 0);
+        synchronized (this) {
+            why = "The app tried your change (" + wish + ") and it did not start, so the person still sees the version from before. The error: " + broke;
+            last = System.currentTimeMillis(); // the same conversation, however long ago it was
+        }
+        send(why + "\nFind the reason and repair it.", 0);
     }
 
     void stop() {
@@ -222,7 +225,7 @@ final class Changer implements ChatLink.Events {
                 tell(item("That did not start, so nothing changed", bad, false).put("act", "Fix it"));
                 return;
             }
-            panel.chat.give(panel.screens.all(), true);
+            panel.chat.give(panel.screens.all(), false);
             panel.reload();
             tell(item(title, words, false).put("undo", n));
         } catch (IOException | JSONException e) {

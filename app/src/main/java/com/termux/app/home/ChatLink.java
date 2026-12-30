@@ -40,7 +40,7 @@ import javax.crypto.spec.SecretKeySpec;
 final class ChatLink {
 
     private static final int PORT = 8840;
-    private static final String SERVE = "exec proot-distro login ubuntu -- python3 -I "
+    private static final String SERVE = "exec ubuntu python3 -I "
         + TermuxConstants.TERMUX_PREFIX_DIR_PATH + "/share/shell/chat.py serve";
 
     /** What a running Claude does, as lines of JSON; cut() once, when there will be no more. */
@@ -61,7 +61,7 @@ final class ChatLink {
         private static String say(String state) {
             switch (state) {
                 case "none": return "Shell does not know a Claude yet. Open the Claude screen once.";
-                case "asleep": return "Claude is asleep in Termux. Open Termux and type: chats link";
+                case "asleep": return "Claude is asleep in Termux. Open Termux and type: chats on";
                 case "stranger": return "Another program uses Claude's place on this phone.";
                 case "failed": return "Claude did not start. Ubuntu may still be starting: try again in a moment.";
                 default: return "The line to Claude broke.";
@@ -89,6 +89,7 @@ final class ChatLink {
 
     /** Claude Code is in this app's own Ubuntu. */
     static boolean here() {
+        if (!Commands.ubuntu()) return false;
         for (String p : new String[]{"root/.local/bin/claude", "usr/local/bin/claude", "usr/bin/claude"})
             if (Files.exists(new File(Commands.UBUNTU, p).toPath(), LinkOption.NOFOLLOW_LINKS)) return true;
         return false;
@@ -217,12 +218,12 @@ final class ChatLink {
         return o;
     }
 
-    /** Gives Claude the app's pages, which it may change. @param fresh what it had begun there goes */
+    /** Gives Claude the app's pages, which it may change (not while it does). @param fresh what it had begun there goes */
     void give(JSONObject pages, boolean fresh) throws IOException, JSONException {
         String text = pages.toString();
         if (!fresh && text.equals(given)) return;
-        json("POST", "/screens", new JSONObject().put("files", pages).put("fresh", fresh));
-        given = text;
+        boolean has = json("POST", "/screens", new JSONObject().put("files", pages).put("fresh", fresh)).optBoolean("taken");
+        given = has ? text : "";
     }
 
     /** reply(id, code, text) in the page; code 0 with the state of the line when it is not up. */

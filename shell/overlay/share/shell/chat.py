@@ -361,14 +361,16 @@ class Screens:
     NAME = re.compile(r"[\w-]{1,60}\.(html|css|js|json|svg)")
 
     def __init__(self):
-        self.lock, self.given = threading.RLock(), {}
+        self.lock, self.given, self.chat = threading.RLock(), {}, None  # chat: the one that changed something there last
 
     def put(self, files, fresh=False):
+        """False when Claude is not finished with what it changes there; fresh: that goes."""
         files = {n: t for n, t in files.items() if self.NAME.fullmatch(n) and isinstance(t, str)}
         with self.lock:
-            if not fresh and (files == self.given and all(os.path.exists(f"{UI}/{n}") for n in files) or
-                              self.changed() and any(r.busy for r in list(RUNS.values()))):
-                return  # Claude is not finished with what it changes there
+            if not fresh and files == self.given and all(os.path.exists(f"{UI}/{n}") for n in files):
+                return True
+            if not fresh and self.changed() and any(r.busy for r in list(RUNS.values())):
+                return False
             os.makedirs(UI, mode=0o700, exist_ok=True)
             for n in os.listdir(UI):
                 if self.NAME.fullmatch(n) and n not in files:
@@ -378,6 +380,13 @@ class Screens:
             guide = os.path.join(os.path.dirname(os.path.realpath(__file__)), "ui-guide.md")
             private(f"{UI}/CLAUDE.md", open(guide).read())
             self.given = files
+            return True
+
+    def settle(self, chat):
+        """What the app did not take (stopped halfway, or it did not start) stays for the chat that made it, to go on; for any other it goes."""
+        with self.lock:
+            if chat != self.chat and self.changed() and not any(r.busy for r in list(RUNS.values())):
+                self.put(self.given, fresh=True)
 
     def changed(self):
         """{name: text} of new and changed files; the app has all the others."""
@@ -660,6 +669,7 @@ class Run:
         self.first = 0                       # number of events[0]
         self.busy, self.used, self.streamed = False, time.time(), False
         self.tasks = 0                       # what it still runs in the background
+        self.draws = False                   # it changed something of the app's screens
         self.turn = self.yous = 0            # the event the turn began with, and the messages sent in it
         self.writes, self.long, self.told = "", 0, 0  # the tool whose input is being written, and how much of it
         cmd = [shutil.which("claude", path=f"{HOME}/.local/bin:/usr/local/bin:" + os.environ.get("PATH", "")) or "claude", "-p",
@@ -794,6 +804,8 @@ class Run:
         elif t == "assistant":
             for c in d["message"].get("content") or []:
                 if c["type"] == "tool_use":
+                    if c["name"] != "Read" and UI in json.dumps(c.get("input") or {}):
+                        self.draws, SCREENS.chat = True, self.chat
                     self.tell(t="step", id=c["id"], name=c["name"], about=about(c["name"], c.get("input")), detail=detail(c["name"], c.get("input")))
                 elif c["type"] == "text" and not self.streamed:
                     self.tell(t="block", kind="text")
@@ -830,7 +842,7 @@ class Run:
             self.busy, self.used = False, time.time()
             bad = d.get("is_error") or d.get("subtype") != "success"
             stopped = d.get("subtype") == "error_during_execution"
-            self.tell(t="end", ok=not bad, ms=d.get("duration_ms"), stopped=stopped, screens=bool(SCREENS.changed()),
+            self.tell(t="end", ok=not bad, ms=d.get("duration_ms"), stopped=stopped, screens=self.draws and bool(SCREENS.changed()),
                       error=None if not bad or stopped else str(d.get("result") or d.get("subtype")))
             WAKE.set()  # the archive takes in what was said
 
@@ -847,6 +859,7 @@ def send(b):
     path = CHATS.path(chat) if chat else None
     if chat and not path and chat not in RUNS:
         return 404, {"error": "that chat is not here any more"}
+    SCREENS.settle(chat)
     opts = {"mode": b.get("mode") if b.get("mode") in MODES else "default", "model": b.get("model") if b.get("model") in MODELS else "",
             "effort": b.get("effort") if b.get("effort") in EFFORTS else "", "voice": bool(b.get("voice")), "design": bool(b.get("design"))}
     if opts["design"]:
@@ -1030,8 +1043,7 @@ class Handler(BaseHTTPRequestHandler):
             run.stop()
             return self.reply(200, {"ok": True})
         if self.path == "/screens" and isinstance(b.get("files"), dict):
-            SCREENS.put(b["files"], bool(b.get("fresh")))
-            return self.reply(200, {"ok": True})
+            return self.reply(200, {"taken": SCREENS.put(b["files"], bool(b.get("fresh")))})
         if self.path == "/close":  # before the same chat opens in a terminal
             with RUN_LOCK:
                 r = RUNS.pop(b.get("chat"), None)

@@ -85,7 +85,7 @@ final class Parts {
     String open(JSONObject t) {
         String name = t.optString("name"), what = t.optString("what");
         int port = t.optInt("port");
-        if (on(t, "u") && !new File(Commands.UBUNTU, "etc").isDirectory() && !(port > 0 && Commands.open(port)))
+        if (on(t, "u") && !Commands.ubuntu() && !(port > 0 && Commands.open(port)))
             return name + " lives in Ubuntu, which has not been moved into this app yet. It works as soon as it is here.";
         switch (t.optString("kind")) {
             case "screen": panel.main(() -> screen(what)); break;

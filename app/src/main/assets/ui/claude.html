@@ -126,16 +126,17 @@ new IntersectionObserver(async e => {
 }, { root: log, rootMargin: '500px' }).observe($('#top'))
 
 // ---- what goes wrong with the line to Claude
+let invited = '' // the code `chats link` in Termux came with
 function trouble(e) {
   const t = e && e.code === 0 ? e.text : ''
   if (!t) { fail(e && e.text || e); return }
   setBusy(false)
   const st = state(), w = mk('div', { id: 'hi' }, mk('div', { className: 'orb', innerHTML: svg('spark') })), again = big('Try again', () => { fill(hello()); connect() })
   if (t == 'none') {
-    const code = mk('input', { inputMode: 'numeric', placeholder: '6 digits', maxLength: 7, style: 'font-size:25px;letter-spacing:4px' })
-    w.append(mk('h1', { textContent: 'Where is your Claude?' }), card(mk('label', {}, 'It lives in Termux: type the code it shows there', code), row('How do I get the code?', () => note('Code from Termux', 'In Termux, type\n\nchats link\n\nand it shows 6 digits. Or ask Claude there: “link yourself to Shell”.'))), big('Link', async () => { try { await call('pair', code.value.replace(/\D/g, '')); fill(hello()); connect() } catch (x) { note('Not linked', x.code === 0 ? (x.text == 'asleep' ? 'Claude in Termux is not listening. Type “chats link” there first.' : 'The line broke. Try once more.') : JSON.parse(x.text).error) } }), mk('div', { style: 'height:22px' }),
-      card(row('Put a new Claude in this app', () => sure('A new Claude, here', `This gets Ubuntu and Claude Code from their own sites and puts them inside Shell (about 1.5 GB; ${(st.free / 1e9).toFixed(1)} GB is free). At the end you sign in once.`, 'Set it up', () => A.run('Claude', 'claude-setup')), { g: 'box', sub: 'Then Shell needs no other app' })))
-  } else w.append(mk('h1', { textContent: { asleep: 'Claude is asleep in Termux', stranger: 'Something else answers there', failed: 'Claude did not start' }[t] || 'The line broke' }), mk('p', { style: 'color:var(--dim);margin-bottom:22px', textContent: { asleep: 'Open Termux once and type “chats link”. When your Ubuntu has moved into Shell this is not needed.', stranger: 'Another program uses Claude’s place on this phone, so Shell told it nothing.', failed: 'Ubuntu may still be starting.' }[t] || 'What you sent may or may not have arrived.' }), again)
+    const code = mk('input', { inputMode: 'numeric', placeholder: '6 digits', value: invited, maxLength: 7, style: 'font-size:25px;letter-spacing:4px' })
+    w.append(mk('h1', { textContent: invited ? 'Link your Claude' : 'Where is your Claude?' }), card(mk('label', {}, invited ? 'Termux shows this code. Is it the same?' : 'It lives in Termux: type the code it shows there', code), !invited && row('How do I get the code?', () => note('Code from Termux', 'In Termux, type\n\nchats link\n\nand Shell opens with the code filled in. Or ask Claude there: “link yourself to Shell”.'))), big('Link', async () => { try { await call('pair', code.value.replace(/\D/g, '')); invited = ''; fill(hello()); connect() } catch (x) { note('Not linked', x.code === 0 ? (x.text == 'asleep' ? 'Claude in Termux is not listening. Type “chats link” there first.' : 'The line broke. Try once more.') : JSON.parse(x.text).error) } }), mk('div', { style: 'height:22px' }),
+      card(row('Put a new Claude in this app', () => sure('A new Claude, here', `This gets Ubuntu and Claude Code from their own sites and puts them inside Shell (about 1.5 GB; ${(st.free / 1e9).toFixed(1)} GB is free). At the end you sign in once.`, 'Set it up', () => A.run('Claude', 'claude-setup')), { g: 'box', sub: 'Then Shell needs no other app' }), row('Bring everything from Termux', moving, { g: 'down', sub: 'Your Ubuntu with Claude, chats and projects' })))
+  } else w.append(mk('h1', { textContent: { asleep: 'Claude is asleep in Termux', stranger: 'Something else answers there', failed: 'Claude did not start' }[t] || 'The line broke' }), mk('p', { style: 'color:var(--dim);margin-bottom:22px', textContent: { asleep: 'Open Termux once and type “chats on”. When your Ubuntu has moved into Shell this is not needed.', stranger: 'Another program uses Claude’s place on this phone, so Shell told it nothing.', failed: 'Ubuntu may still be starting.' }[t] || 'What you sent may or may not have arrived.' }), again)
   fill(w)
 }
 function fail(t, text) { keepLow(() => msgs.append(mk('div', { className: 'err' }, String(t || 'It stopped without a reason.'), text ? mk('button', { textContent: 'Put my message back', onclick: e => { box.value = text; grow(); e.target.closest('.err').remove() } }) : ''))) }
@@ -188,7 +189,7 @@ const E = {
   end(e) {
     endLive(); group = null; const took = Date.now() - began; asks = []; drawAsk(); setBusy(false)
     if (e.stopped) line('Stopped.', mk('button', { textContent: 'Go on', onclick: x => { x.target.closest('.line').remove(); send('Go on from where you stopped.') } })); else if (!e.ok) fail(e.error)
-    if (e.screens) A.takeScreens(C.title || 'A change by Claude')
+    if (e.screens && e.ok) A.takeScreens(C.title || 'A change by Claude')
     if (took > 8000 && !e.stopped) A.notify(C.title || 'Claude is done', (e.ok ? spoken(lastText) : e.error || '').slice(0, 220))
     talk.ended(); warm = false
   },
@@ -340,7 +341,7 @@ $('#menu').onclick = () => side(true); $('#veil').onclick = () => side(false); $
 $('#title').onclick = () => C.id ? chatMenu(chats.find(c => c.id == C.id) || { ...C, when: Date.now() / 1000 }) : options()
 let x0, y0, slide; log.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; slide = !e.target.closest('pre,.tab,.chips') && x0 > 28 }, { passive: true }); log.addEventListener('touchend', e => { const t = e.changedTouches[0]; if (slide && t.clientX - x0 > 80 && Math.abs(t.clientY - y0) < 50 && !getSelection().toString()) side(true) }, { passive: true })
 window.goBack = () => { const b = document.body.classList; if (b.contains('up')) { shut(); return true } if (talk.on) { talk.close(); return true } if ($('#read').classList.contains('on')) { $('#read').classList.remove('on'); return true } if (b.contains('side')) { side(false); return true } if (C.id && !busy) { newChat(); return true } return false }
-function takeIn(m) { let o; try { o = JSON.parse(m) } catch { o = { put: m } } if (o.ask) { newChat(); send(o.ask) } else if (o.chat) { if (o.chat != C.id) openChat({ id: o.chat, title: o.title }) } else if (o.put) { box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + o.put + '\n'; grow(); box.focus() } else if (o.voice) talk.open() }
+function takeIn(m) { let o; try { o = JSON.parse(m) } catch { o = { put: m } } if (o.ask) { newChat(); send(o.ask) } else if (o.chat) { if (o.chat != C.id) openChat({ id: o.chat, title: o.title }) } else if (o.put) { box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + o.put + '\n'; grow(); box.focus() } else if (o.voice) talk.open(); else if (o.code) { invited = o.code; connect() } }
 page.on = { shown() { const m = A.take(); if (m) takeIn(m) }, behind() { if (talk.on && talk.state == 'listen') { A.deaf(); talk.rest() } }, ready() { if ($('#hi')) connect() } }
 nav('claude.html'); paintMode(); paintGo()
 { const m = A.take(), o = kept('open'), last = o && Date.now() - o.at < 30 * 60e3; if (last && !/"(ask|chat)"/.test(m)) openChat(o); else { fill(hello()); if (!chats.length) connect() } box.value = kept('draft', ''); grow(); if (m) takeIn(m) }

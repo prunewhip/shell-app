@@ -69,6 +69,9 @@ const askBox = (hint, f, value = '') => {
 const tell = text => { shut(); A.show('claude.html', JSON.stringify({ ask: text })) }  // a new chat that begins with this
 
 // ---- what the app can make for you: a few taps instead of a long sentence
+// The Ubuntu of the old Termux moves into this app (share/shell/move.py); waits: Termux has begun already
+const moving = waits => sheet(head('Bring everything from Termux'), mk('p', { className: 't', textContent: 'Your Ubuntu moves into this app: Claude with its chats, Linux and all your projects. It takes 10 to 20 minutes, and Claude rests until it is done.\n\nEach file is checked here before the old one goes. You can pause or stop whenever you like and go on later. Best while the phone charges.' + (waits === true ? '' : '\n\nAfter Start, open Termux and type:') }),
+  waits === true ? null : mk('pre', { className: 'say', textContent: 'chats move' }), mk('div', { className: 'two' }, big('Not now', shut, 'soft'), big('Start', () => { shut(); A.run('Moving in', 'move-in') })))
 const makers = {
   podcast(about = '') { let min = 10, how = ''; sheet(head('Make a podcast'), askBox('What about?', v => tell(`Make me a podcast about: ${v}. About ${min} minutes${how ? ', ' + how : ''}.`), about), cap('How long'), chips([[5, '5 min'], [10, '10 min'], [20, '20 min'], [40, '40 min']], 10, v => min = v), cap('How'), chips([['', 'Two hosts'], ['as an interview with an expert', 'Interview'], ['told as a story', 'Story'], ['as a calm lecture by one voice', 'Lecture'], ['as a short news briefing', 'News']], '', v => how = v)) },
   lesson() { let min = 12; sheet(head('Make a lesson'), mk('p', { className: 't', textContent: 'An episode for the car, with a quiz that is asked aloud.' }), askBox('What do you want to learn?', v => tell(`Make me the next lesson about: ${v}. About ${min} minutes, with its quiz.`)), cap('How long'), chips([[8, '8 min'], [12, '12 min'], [20, '20 min']], 12, v => min = v)) },

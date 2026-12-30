@@ -1,0 +1,15 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# claude-setup   puts Ubuntu and Claude Code into this app (about 1.5 GB); if it is cut off, the same command goes on from there
+U=/data/data/home.shell/files/usr/var/lib/proot-distro/containers/ubuntu/rootfs
+step() { printf '\n\033[1;33m%s\033[0m\n' "$1"; }
+bad() { printf '\n\033[1;31m%s\033[0m\nTo go on from here, type:  claude-setup\n' "$1"; exit 1; }
+ubuntu() { proot-distro login ubuntu -- env LANG=C.UTF-8 DEBIAN_FRONTEND=noninteractive PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin bash -o pipefail -c "$1"; }
+[ -x "$U/usr/bin/env" ] || [ "$(df -Pk "$HOME" | awk 'NR==2{print int($4/1024)}')" -gt 1400 ] || bad "This needs 1.4 GB of free space."
+command -v proot-distro >/dev/null || { step "1 of 4: the program that runs Ubuntu"; pkg install -y proot-distro || bad "The download did not work."; }
+[ -x "$U/usr/bin/env" ] || { step "2 of 4: Ubuntu"; proot-distro install ubuntu || bad "The download did not work."; }
+step "3 of 4: what Claude needs"
+ubuntu 'for p in curl python3 git less; do command -v $p >/dev/null || need="$need $p"; done; [ -z "$need" ] || { apt-get update && apt-get install -y --no-install-recommends ca-certificates $need; }' || bad "Ubuntu's programs did not install."
+step "4 of 4: Claude Code"
+ubuntu '[ -x ~/.local/bin/claude ] || curl -fsSL https://claude.ai/install.sh | bash' || bad "Claude Code did not install."
+ubuntu 'claude auth status >/dev/null 2>&1' || { step "Now sign in"; ubuntu 'claude auth login' || bad "Not signed in yet."; }
+step "Done. Claude is in this app now: go back with the button at the bottom."

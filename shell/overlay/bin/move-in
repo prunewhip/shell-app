@@ -1,0 +1,11 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# move-in   brings the Ubuntu of the old Termux into this app; in Termux:  chats move
+# It can be paused and stopped, and goes on with the same command.
+P=/data/data/home.shell/files/usr
+command -v proot-distro >/dev/null || { echo "First the program that runs Ubuntu:"; pkg install -y proot-distro || { echo "The download did not work. Try again:  move-in"; exit 1; }; }
+termux-wake-lock 2>/dev/null
+python3 -I $P/share/shell/move.py take; r=$?
+termux-wake-unlock 2>/dev/null
+[ $r = 0 ] || exit $r
+echo "  Trying it ..."
+ubuntu true && printf '  \033[1;32mUbuntu runs in Shell.\033[0m Go on with the round button at the bottom.\n'

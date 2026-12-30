@@ -188,6 +188,15 @@ public final class HomePanel {
         show(name);
     }
 
+    /** `chats link` in Termux opens the app with the code it shows, `chats move` with "move". Nothing happens before the person taps. */
+    public void invited(Intent intent) {
+        String code = intent == null ? null : intent.getStringExtra("code");
+        if (code == null) return;
+        intent.removeExtra("code");
+        if (code.equals("move") && !Commands.ubuntu()) send(HOME, "{\"move\":true}");
+        if (code.matches("\\d{6}") && !ChatLink.here()) send(CLAUDE, "{\"code\":\"" + code + "\"}");
+    }
+
     String take(String name) {
         synchronized (messages) {
             String m = messages.remove(name);

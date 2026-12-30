@@ -58,7 +58,7 @@ final class Bridge {
     public String state() throws JSONException {
         return new JSONObject()
             .put("ready", new File(Commands.BASH).canExecute())
-            .put("ubuntu", new File(Commands.UBUNTU, "etc").isDirectory())
+            .put("ubuntu", Commands.ubuntu())
             .put("claude", ChatLink.here())
             .put("start", panel.startWith())
             .put("old", new JSONArray(panel.screens.old()))

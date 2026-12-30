@@ -258,6 +258,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         registerForContextMenu(mTerminalView);
 
         mHome = new HomePanel(this);
+        mHome.invited(getIntent());
 
         FileReceiverActivity.updateFileReceiverActivityComponentsState(this);
 
@@ -357,6 +358,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
         if (mHome != null) mHome.trim(level);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (mHome != null) mHome.invited(intent);
     }
 
     @Override

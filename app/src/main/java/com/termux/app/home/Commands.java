@@ -23,6 +23,11 @@ final class Commands {
     /** The files of the Ubuntu inside this app. */
     static final File UBUNTU = new File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "var/lib/proot-distro/containers/ubuntu/rootfs");
 
+    /** Ubuntu is in this app, and whole: see share/shell/move.py. */
+    static boolean ubuntu() {
+        return new File(UBUNTU, "etc").isDirectory() && !new File(UBUNTU.getParentFile(), ".moving").exists();
+    }
+
     private Commands() {}
 
     /** {exit code, output}; the output ends at 1 MB, the command after that many seconds. */
