@@ -6,6 +6,7 @@
 # The rest is the same as in Shell: chats · chats find WORDS · chats read ID
 S=/root/.local/share/shell P=${SHELL_CHAT_PORT:-8840}
 conf=${SHELL_CHAT_CONF:-/data/data/com.termux/files/usr/var/lib/proot-distro/containers/ubuntu/rootfs/root/.config/shell-chat}
+moves=${SHELL_CHAT_MOVES:-/data/data/com.termux/files/usr/var/shell-move-key} # there while the move is not finished
 lock=${TMPDIR:-/data/data/com.termux/files/usr/tmp}/shell-keep.pid
 up() { (: <"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 app() { am start --user 0 -n home.shell/com.termux.app.TermuxActivity "$@" >/dev/null 2>&1; }
@@ -26,10 +27,18 @@ keep() { # one of these: Android ends programs when memory is short, and then Cl
 		sleep $pause 9>&-
 	done
 }
+quiet() { # nothing may run in Ubuntu, or start in it again, while its files go over
+	mkdir -p "$(dirname "$moves")"; : >>"$moves"; chmod 600 "$moves"
+	kill "$(cat "$lock" 2>/dev/null)" 2>/dev/null
+	echo "Ending what runs in Ubuntu"
+	pkill -x proot; sleep 3; pkill -9 -x proot
+	(while kill -0 $$ 2>/dev/null; do pkill -9 -x proot; sleep 2; done) & # what a new tab starts by itself
+}
 link() { said=$(proot-distro login ubuntu -- python3 -I $S/chat.py link); code=${said//[!0-9]/}; echo "$said"; app --es code "${code:0:6}"; }
 case "$1" in
 	move)
 		termux-wake-lock 2>/dev/null
+		quiet
 		(sleep 1.5; app --es code move) &
 		exec python3 -I /data/data/com.termux/files/usr/libexec/shell-move.py give ;;
 	keep) keep ;;
@@ -37,6 +46,8 @@ case "$1" in
 	on) on && app; exit ;;
 	link) on && link; exit ;;
 	wake) # Shell listens on the next port but one while it waits for this: then it was Shell that opened Termux, and it comes back
+		if up $((P + 1)); then exec bash "$0" move; fi # Shell waits for the move: someone tapped Start there
+		[ -e "$moves" ] && { echo "Your Ubuntu is moving into Shell. To go on:  chats move"; exit 0; }
 		up $((P + 2)) && asked=1
 		[ -e "$conf/linked" ] || [ -n "$asked" ] || exit 0
 		(on && [ -n "$asked" ] && { if [ -e "$conf/linked" ]; then app; else link; fi; }) >/dev/null 2>&1 </dev/null &

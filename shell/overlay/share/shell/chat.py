@@ -35,10 +35,11 @@ import threading
 import time
 import uuid
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
+from zoneinfo import ZoneInfo
 
 HOME = os.path.expanduser("~")
 PORT = int(os.environ.get("SHELL_CHAT_PORT", 8840))
@@ -699,7 +700,7 @@ class Run:
         self.draws = False                   # it changed something of the app's screens
         self.turn = self.yous = 0            # the event the turn began with, and the messages sent in it
         self.writes, self.long, self.told = "", 0, 0  # the tool whose input is being written, and how much of it
-        cmd = [shutil.which("claude", path=f"{HOME}/.local/bin:/usr/local/bin:" + os.environ.get("PATH", "")) or "claude", "-p",
+        cmd = [claude(), "-p",
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
                "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--permission-mode", "default" if opts["mode"] == "yolo" else opts["mode"]]
         cmd += ["--model", opts["model"]] if opts["model"] else []
@@ -868,7 +869,7 @@ class Run:
         elif t == "rate_limit_event":
             w = (d.get("rate_limit_info") or {}).get("unifiedWindows") or {}
             LIMITS.update({k: {"used": v.get("utilization"), "resets": v.get("resetsAt")} for k, v in w.items()})
-            self.tell(t="limits", limits=LIMITS)
+            self.tell(t="limits", limits=fresh())
         elif t == "result":
             self.busy, self.used = False, time.time()
             bad = d.get("is_error") or d.get("subtype") != "success"
@@ -879,6 +880,55 @@ class Run:
 
 
 CHATS, TEXTS, SCREENS, LINE, RUNS, LIMITS, RUN_LOCK = Chats(), Texts(), Screens(), Line(), {}, {}, threading.Lock()
+
+
+USED = [0.0, threading.Lock()]  # when Claude Code was last asked
+
+
+def fresh():
+    """The limits whose time is not over: after that the old number says nothing."""
+    return {k: v for k, v in LIMITS.items() if (v.get("resets") or 0) > time.time()}
+
+
+def moment(text, zone):
+    """'Dec 31, 12:30pm', 'Jan 3, 2027, 2am' or '2am' as a time; None when it is something else."""
+    try:
+        zone = ZoneInfo(zone)
+    except (ValueError, OSError, KeyError):  # that place is not known here
+        zone = None
+    now = datetime.now(zone)
+    for form in ("%b %d, %Y, %I:%M%p", "%b %d, %Y, %I%p", "%b %d, %I:%M%p", "%b %d, %I%p", "%I:%M%p", "%I%p"):
+        try:
+            t = datetime.strptime(f"{text} 2000" if "%Y" not in form else text, form if "%Y" in form else form + " %Y")
+        except ValueError:
+            continue
+        if "%b" not in form:
+            t = t.replace(month=now.month, day=now.day)
+        t = t.replace(year=t.year if "%Y" in form else now.year, tzinfo=zone)
+        if "%Y" not in form and t.timestamp() < now.timestamp():
+            t = t + timedelta(days=1) if "%b" not in form else t.replace(year=t.year + 1)
+        return t.timestamp()
+    return None
+
+
+def usage():
+    """What is used of the limits, also by terminals and other computers: Claude Code asks for it (/usage), without tokens."""
+    with USED[1]:
+        if time.time() - USED[0] > 90:
+            USED[0] = time.time()
+            try:
+                r = subprocess.run([claude(), "-p", "/usage", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config",
+                                    "--setting-sources", ""], cwd=HOME, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=50)
+                said = str(json.loads(r.stdout).get("result"))
+            except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+                said = ""
+            for what, used, until, zone in re.findall(r"^Current (session|week \(all models\)): (\d+)% used\b.*?\bresets (.+?) \((.+?)\)$", said, re.M):
+                LIMITS["five_hour" if what == "session" else "seven_day"] = {"used": int(used) / 100, "resets": moment(until, zone) or time.time() + 300}
+    return fresh()
+
+
+def claude():
+    return shutil.which("claude", path=f"{HOME}/.local/bin:/usr/local/bin:" + os.environ.get("PATH", "")) or "claude"
 
 
 def send(b):
@@ -1000,7 +1050,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         num = lambda k: int(q[k]) if q.get(k, "").isdigit() else None  # noqa: E731
         if u.path == "/state":
-            return self.reply(200, {"ok": True, "limits": LIMITS, "running": {c: r.id for c, r in RUNS.items() if r.alive() and r.busy}})
+            return self.reply(200, {"ok": True, "limits": fresh(), "running": {c: r.id for c, r in RUNS.items() if r.alive() and r.busy}})
+        if u.path == "/usage":
+            return self.reply(200, usage())
         if u.path == "/chats":
             return self.reply(200, CHATS.all(q.get("q", "")))
         if u.path == "/screens":

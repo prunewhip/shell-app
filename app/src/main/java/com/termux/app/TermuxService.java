@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.net.wifi.WifiManager;
 import android.os.Binder;
@@ -49,6 +50,7 @@ import com.termux.terminal.TerminalEmulator;
 import com.termux.terminal.TerminalSession;
 import com.termux.terminal.TerminalSessionClient;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -160,9 +162,21 @@ public final class TermuxService extends Service implements AppShell.AppShellCli
             }
         }
 
-        // If this service really do get killed, there is no point restarting it automatically - let the user do on next
-        // start of {@link Term):
-        return Service.START_NOT_STICKY;
+        if (intent == null) backAgain(startId);
+        return mWantsToStop ? Service.START_NOT_STICKY : Service.START_STICKY;
+    }
+
+    /** Android had ended the app, for memory, and starts it again: was Claude open in a terminal, it goes on there. Not over and over. */
+    private void backAgain(int startId) {
+        SharedPreferences p = getSharedPreferences("back", MODE_PRIVATE);
+        long now = System.currentTimeMillis(), before = p.getLong("before", 0);
+        p.edit().putLong("before", p.getLong("last", 0)).putLong("last", now).apply();
+        boolean open = new File(TermuxConstants.TERMUX_VAR_PREFIX_DIR_PATH, "run/claude.on").exists(); // see shell/overlay/bin/claude
+        if (!isTermuxSessionsEmpty()) return;
+        TermuxSession s = !open || now - before < 10 * 60_000 ? null
+            : createTermuxSession(null, null, null, TermuxConstants.TERMUX_HOME_DIR_PATH, false, null);
+        if (s == null) stopSelf(startId); // unless the person opened the app meanwhile
+        else s.getTerminalSession().updateSize(80, 24, 12, 24); // a terminal starts its program when it is first shown: this one now
     }
 
     @Override

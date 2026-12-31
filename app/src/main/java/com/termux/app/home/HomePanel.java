@@ -259,7 +259,7 @@ public final class HomePanel {
     /** The programs are unpacked and the first session is up. */
     public void ready() {
         for (OwnPage p : pages.values()) p.call("onShell", "ready");
-        if ("cli".equals(startWith())) run("Claude", ChatLink.here() ? "u claude" : "");
+        if ("cli".equals(startWith())) showTerminal(); // Claude opens in it by itself (etc/profile.d/shell-claude.sh)
     }
 
     /** The back key: true when it was used here. */

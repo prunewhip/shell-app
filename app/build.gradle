@@ -224,6 +224,14 @@ clean {
 }
 
 // The bootstrap is made by shell/build-bootstrap.sh: the official one plus our extra packages, renamed to home.shell.
+// The app's own commands, once more: an update brings them to a phone where the bootstrap is unpacked already (home/Updates.java).
+task ownCommands(type: Sync) {
+    from "../shell/overlay"
+    into "$buildDir/own/overlay"
+}
+android.sourceSets.main.assets.srcDirs += "$buildDir/own"
+preBuild.dependsOn ownCommands
+
 task downloadBootstraps() {
     doLast {
         if (!file("src/main/cpp/bootstrap-aarch64.zip").exists())

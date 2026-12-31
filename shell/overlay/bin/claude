@@ -1,8 +1,44 @@
 #!/data/data/home.shell/files/usr/bin/bash
 # claude        opens Claude: here in the terminal once Ubuntu is in this app; until then the Claude screen, with the same chats
-R=/data/data/home.shell/files/usr/var/lib/proot-distro/containers/ubuntu
-for c in root/.local/bin usr/local/bin usr/bin; do
-	{ [ -e "$R/rootfs/$c/claude" ] || [ -L "$R/rootfs/$c/claude" ]; } && [ ! -e "$R/.moving" ] && exec ubuntu bash -ic 'cd ~ && claude "$@"' claude "$@"
+# Android ends programs when memory is short: then Claude opens again by itself, in the same chat. /exit leaves it.
+P=/data/data/home.shell/files/usr
+R=$P/var/lib/proot-distro/containers/ubuntu run=$P/var/run
+here() {
+	[ ! -e "$R/.moving" ] || return
+	for c in root/.local/bin usr/local/bin usr/bin; do { [ -e "$R/rootfs/$c/claude" ] || [ -L "$R/rootfs/$c/claude" ]; } && return; done
+	return 1
+}
+open() { ubuntu bash -ic 'cd ~ && claude "$@"' claude "$@"; }
+kept() { [ -e "$R/rootfs/root/.claude-keepalive.lock" ] && ! flock -n "$R/rootfs/root/.claude-keepalive.lock" true; } # one that was opened inside Ubuntu
+
+if [ -n "$SHELL_AUTO" ]; then # a new terminal asks (etc/profile.d/shell-claude.sh): not when it is open, or was left by hand since the app started
+	unset SHELL_AUTO
+	here && ! kept && [ "$(cat "$run/claude.left" 2>/dev/null)" != "${TERMUX_APP__PID:-0}" ] && flock -n "$run/claude.lock" true || exit 0
+fi
+if ! here; then
+	echo "Opening the Claude screen."
+	exec am start --user 0 -n home.shell/com.termux.app.TermuxActivity --es page claude >/dev/null
+fi
+[ $# = 0 ] || { open "$@"; exit; }
+exec 9>>"$run/claude.lock"
+if ! flock -n 9 || kept; then exec 9>&-; open; exit; fi # open already: Ubuntu's own `claude` may lead there
+
+[ -e "$run/claude.on" ] && set -- --continue # it was cut off
+(termux-wake-lock >/dev/null 2>&1 9>&- &) # else Android stops it with the screen off, and it hears no typing then
+quick=0
+while :; do
+	: >"$run/claude.on"; began=$SECONDS
+	open "$@" 9>&-; code=$?
+	((SECONDS - began < 20)) && ((++quick)) || quick=0
+	if ((code == 1 && quick == 1)) && [ "$1" = --continue ]; then set --; continue; fi # there was no chat to go on with
+	{ ((code > 128 && code != 130)) || [ -e "$R/rootfs/root/.claude-running" ]; } && ! kept || break
+	stty sane 2>/dev/null; printf '\033c' # the screen as it was before
+	((quick < 3)) || { echo "Claude ends again and again. To try once more:  claude"; exit 1; }
+	printf '\nAndroid ended Claude. It opens again in 3 seconds (Ctrl+C: not now).\n'
+	trap 'rm -f "$run/claude.on"; exit 130' INT; sleep 3; trap - INT
+	set -- --continue
 done
-echo "Opening the Claude screen."
-exec am start --user 0 -n home.shell/com.termux.app.TermuxActivity --es page claude >/dev/null
+rm -f "$run/claude.on"
+echo "${TERMUX_APP__PID:-0}" >"$run/claude.left"
+(termux-wake-unlock >/dev/null 2>&1 9>&- &)
+exit $code
