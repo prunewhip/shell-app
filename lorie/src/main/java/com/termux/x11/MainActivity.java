@@ -300,6 +300,8 @@ public class MainActivity extends AppCompatActivity {
     @SuppressLint({"AppCompatMethod", "ObsoleteSdkInt", "ClickableViewAccessibility", "WrongConstant", "UnspecifiedRegisterReceiverFlag"})
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        //noinspection ResultOfMethodCallIgnored
+        TURNED_OFF.delete();
 
         app = (LorieApp) getApplication();
 
@@ -779,6 +781,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static final String TERMUX = "home.shell";
+    private static final java.io.File TURNED_OFF = new java.io.File("/data/data/home.shell/files/usr/tmp/linux-off");
     private float tapX, tapY;
 
     private boolean isFromTermux(ParcelFileDescriptor fd) {
@@ -1353,6 +1356,12 @@ public class MainActivity extends AppCompatActivity {
             // back to the normal size from it, so the window is closed.
             if (!connected && isInPictureInPictureMode) {
                 finish();
+                return;
+            }
+
+            // Linux was turned off (its own power button, or `linux stop`): this screen goes with it.
+            if (!connected && TURNED_OFF.delete()) {
+                finishAndRemoveTask();
                 return;
             }
 

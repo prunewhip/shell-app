@@ -259,6 +259,7 @@ public final class HomePanel {
     /** The programs are unpacked and the first session is up. */
     public void ready() {
         for (OwnPage p : pages.values()) p.call("onShell", "ready");
+        pool.execute(parts::linuxIcon);
         if ("cli".equals(startWith())) showTerminal(); // Claude opens in it by itself (etc/profile.d/shell-claude.sh)
     }
 

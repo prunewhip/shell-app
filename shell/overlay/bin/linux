@@ -4,10 +4,11 @@
 P=/data/data/home.shell/files/usr D=3 LOG=$HOME/.linux.log
 screen() { pgrep -f '[l]inux-screen' >/dev/null; }
 case "$1" in
-	stop) pkill -f 'shell/[p]hone-shell$'; sleep 1; pkill -f '[l]inux-screen'; exit 0 ;;
+	stop) : >"$P/tmp/linux-off"; pkill -f 'shell/[p]hone-shell$'; sleep 1; pkill -f '[l]inux-screen'; exit 0 ;;
 	'' | start) ;;
 	*) sed -n 2,3p "$0"; exit 1 ;;
 esac
+rm -f "$P/tmp/linux-off" # there when it was turned off: its screen closes then
 if ! screen; then
 	export CLASSPATH="${TERMUX_APP__APK_PATH:-$(pm path home.shell </dev/null 2>/dev/null | sed -n 's/^package://p')}" # the app tells its terminals
 	[ -n "$CLASSPATH" ] || { echo "Cannot find this app's own file"; exit 1; }
