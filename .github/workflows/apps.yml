@@ -1,0 +1,28 @@
+name: Small apps
+on:
+  push:
+    branches: [apps]
+    paths: ["shell/apps/**", "app/**", "shell/build-bootstrap.sh", "shell/convert.py", ".github/workflows/apps.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [phone]
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 shell/apps/make.py ${{ matrix.app }}
+      - run: shell/build-bootstrap.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - run: shell/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.app }}", path: out/shell-unsigned.apk, compression-level: 0, retention-days: 3 }

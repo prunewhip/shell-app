@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Phone</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src file: 'unsafe-inline';style-src file: 'unsafe-inline';img-src file: data: blob:;font-src file:">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><link rel="stylesheet" href="shell.css">
+<!-- This phone on the TV: opening the app starts it, and shows the touchpad. Nothing has to be tapped. -->
+<style>
+main{min-height:86vh;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:10px}main .big{margin-top:10px}
+#tv{width:150px;margin:0 auto 14px;color:var(--dim)}#tv svg{width:100%;height:auto;stroke-width:1.1}.on #tv{color:#5aa9ff}.wait #tv{animation:turnon 1.4s ease-in-out infinite}@keyframes turnon{50%{opacity:.35}}
+h1{font-size:30px;line-height:1.2;letter-spacing:-.03em;font-weight:600}#say{color:var(--dim);max-width:21em;margin:0 auto 12px;overflow-wrap:anywhere}nav{display:none}
+</style></head><body>
+<div class="scroll"><main><div id="tv"></div><h1></h1><p id="say"></p><div id="keys"></div></main></div><nav></nav>
+<script src="shell.js"></script><script>
+$('#tv').innerHTML = svg('tv')
+const PY = 'PHONE_NO_PAD=1 python3 -I "$HOME/vizio/phone/phone.py"', PORT = 8772
+const tile = { name: 'Phone', kind: 'tool', port: PORT, keep: 1, start: PY, stop: PY + ' stop', what: `!for i in 1 2 3 4 5 6; do k=$(cat "$HOME/vizio/phone/.key" 2>/dev/null) && break; sleep 0.5; done; echo "http://127.0.0.1:${PORT}/pad#k=$k"` }
+let at = '', stopped = false, going = false
+function show(state, h, say, ...keys) { at = state; document.body.classList.toggle('on', state == 'on'); document.body.classList.toggle('wait', state == 'wait'); $('main h1').textContent = h; $('#say').textContent = say; $('#keys').replaceChildren(...keys) }
+const nap = ms => new Promise(r => setTimeout(r, ms)), on = () => A.listening(PORT)
+
+/** The programs, the TV's code and the link to this phone: fetched once, from the Termux that has them. */
+async function own() {
+  if ((await call('exec', '[ -f "$HOME/vizio/phone/phone.py" ] && echo there || echo not')).trim() == 'there') return
+  const t = (A.original('own.txt') || '').trim(); show('wait', 'Getting ready', 'Only this once')
+  if (!/^[\w-]{20,}$/.test(t)) throw { text: 'This app was made without your TV’s settings.' }
+  await call('exec', `cd "$HOME" && curl -fsS -m 90 -o own.tar "http://127.0.0.1:8795/own/${t}" && tar -xf own.tar && rm -f own.tar`).catch(() => { throw { text: 'Your TV’s settings did not come. Open the install page once more, then come back here.' } })
+}
+async function start() {
+  if (going) return; going = true
+  try {
+    for (let i = 0; !state().ready; i++) { show('wait', 'Setting up', 'The first time takes a moment'); await nap(500) }
+    if (on()) return running(true)
+    await own(); show('wait', 'Going to the TV', 'Your touchpad opens here')
+    try { await call('phone', 'on') } catch (e) { return link(e) }
+    const why = A.open(JSON.stringify(tile)); if (why) throw { text: why }
+    for (let i = 0; i < 80 && !on(); i++) await nap(500)
+    if (!on()) throw { text: (await call('exec', 'tail -n 3 "$HOME/vizio/logs/phone.log"').catch(() => '')) || 'It did not start.' }
+    await nap(9000); on() ? running() : show('off', 'The TV did not answer', (await call('exec', 'tail -n 2 "$HOME/vizio/logs/phone.log"').catch(() => '')).trim().slice(-300), big('Try again', start))
+  } catch (e) { show('off', 'That did not work', String(e.text || e.message || e).slice(-400), big('Try again', start)) } finally { going = false }
+}
+function running(open) { show('on', 'Your phone is on the TV', 'It goes on when the phone is locked', big('Touchpad', () => A.open(JSON.stringify(tile))), big('Stop', stop, 'soft')); if (open) A.open(JSON.stringify(tile)) }
+async function stop() { stopped = true; show('wait', 'Stopping', ''); await call('exec', PY + ' stop').catch(() => { }); show('off', 'It is off', 'Open the app and it starts again', big('Put it on the TV', start)) }
+/** Android switches wireless debugging off when the phone restarts. Once this app may, it switches it on by itself. */
+function link(e) {
+  const s = String(e.text || e), dev = () => call('exec', 'am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null').catch(wrong)
+  if (/does not know|Link it/.test(s)) return show('off', 'Link it once', 'This phone does not know the app yet. The code goes into the notification.', big('Link', () => A.linkPhone()), big('I have done it', start, 'soft'))
+  if (/Turn on/.test(s)) return show('off', 'One switch, only this once', 'Turn on Wireless debugging. After that the app does it by itself.', big('Open the switch', dev), big('It is on', start, 'soft'))
+  show('off', 'Not connected', s, big('Try again', start))
+}
+page.on = { shown() { if (on()) running(); else if (!stopped && at != 'wait') start() }, behind() { stopped = false }, ready() { start() } }
+start()
+</script></body></html>

@@ -1,0 +1,7 @@
+{
+  "id": "home.phone",
+  "name": "Phone",
+  "packages": "termux-am-socket,python,android-tools",
+  "colors": ["#5AA9FF", "#1B3F86"],
+  "drawing": ["M34 40h40v26H34Z", "M46 74h16", "M54 66v8", "m49 48 10 5-10 5Z"]
+}
