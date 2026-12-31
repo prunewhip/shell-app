@@ -466,7 +466,7 @@ final class Bridge {
         });
     }
 
-    /** listen, send, ready or error */
+    /** next, back (a press); listen, send, stop, ready or error (what came of it) */
     @JavascriptInterface
     public void chime(String what) {
         panel.main(() -> panel.car.chime(what));

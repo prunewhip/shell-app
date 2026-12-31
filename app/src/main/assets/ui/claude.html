@@ -301,7 +301,7 @@ const talk = {
   listen() { if (!this.on) return; if (this.car) return wheel.ready(); if (away) return this.rest(); this.paint('listen', 'Listening', this.asked ? null : ''); A.listen(voice().online) },
   rest(why) { this.paint('rest', why || 'Tap play to go on') },
   pause() { if (this.car) return wheel.quiet(); A.deaf(); if (speaker.q.length) speaker.pause(); this.rest('Paused') }, go() { this.quiet = 0; if (speaker.q.length) { speaker.play(); this.paint('speak', 'Tap the light to interrupt') } else this.next() },
-  say(t) { if (this.car && wheel.holds()) return; if (speaker.add(t)) { if (this.state != 'rest') this.paint('speak', 'Tap the light to interrupt', t.length < 400 ? spoken(t) : speaker.q.at(-1).t) } },
+  say(t) { if (this.car && wheel.holds()) return; if (speaker.add(t)) { if (this.state != 'rest') this.paint('speak', this.car ? 'Back stops it. Next: you talk' : 'Tap the light to interrupt', t.length < 400 ? spoken(t) : speaker.q.at(-1).t) } },
   feed(w) { if (!this.on) return; const from = w.said || 0, t = w.text; let cut = -1; for (const m of t.slice(from).matchAll(/[.!?](?=\s)|\n/g)) cut = from + m.index + 1; if (cut > from && (t.slice(0, cut).match(/^\s*(```|~~~)/gm) || []).length % 2 == 0) { w.said = cut; this.say(t.slice(from, cut)) } },
   flush(w) { if (this.on && w.text) { const t = w.text.slice(w.said || 0); w.said = w.text.length; if (t.trim()) this.say(t) } },
   ask(e) { if (!this.on) return; this.asked = e; this.say(e.questions ? e.questions[0].question + ' ' + e.questions[0].options.map(o => o.label).join(', or ') + '?' : `Claude wants to do this: ${e.about}. Yes or no?`) },
@@ -336,10 +336,10 @@ const wheel = {
   ready(small, words) { talk.paint('ready', small || (talk.asked ? 'Press Next to answer' : 'Press Next to talk'), words); A.carSays(talk.asked ? 'Press Next to answer' : 'Press Next to talk') },
   turn(k) {
     if (!talk.on || !talk.car) return; if (k == 'off') return talk.close(); if (k == 'lost') return this.quiet()
-    if (k == 'back') { if (this.hears()) { A.deaf(); A.chime('error'); this.clear(); return this.on() } if (talk.state != 'speak') return; this.muted = busy; speaker.stop(); A.hush(); return this.on() }
+    if (k == 'back') { if (this.hears()) { A.deaf(); A.chime('error'); this.clear(); return this.on() } if (talk.state != 'speak') return; this.muted = busy; speaker.stop(); A.hush(); A.chime('stop'); return this.on() }
     const t = Date.now(); if (t - this.at < 700) return; this.at = t // pressed twice in a row is once
     if (this.ending) return; if (talk.state == 'listen') return this.finish()
-    speaker.stop(); A.hush(); this.clear(); this.silent = 0; navigator.vibrate && navigator.vibrate(12); A.chime('listen'); talk.paint('listen', 'Listening. Next sends it', ''); A.carSays('Listening'); setTimeout(() => talk.state == 'listen' && A.listen(voice().online), 220)
+    speaker.stop(); A.hush(); this.clear(); this.silent = 0; navigator.vibrate && navigator.vibrate(12); A.chime('listen'); talk.paint('listen', 'Listening. Next sends it', ''); A.carSays('Listening'); setTimeout(() => talk.state == 'listen' && A.listen(voice().online), 380)
   },
   clear() { clearTimeout(this.ending); this.ending = 0; this.got = this.part = ''; if (talk.state == 'listen') talk.state = '' },
   on() { if (busy && !talk.asked) { talk.paint('think', 'Thinking'); A.carSays('Thinking') } else this.ready() },
@@ -365,7 +365,7 @@ const wheel = {
   },
   off() { this.clear(); this.muted = false; A.car(false) }
 }
-{ const b = (cls, text, small, k) => mk('button', { className: cls, onclick: () => { if (k == 'next') wheel.at = 0; wheel.turn(k) } }, text, mk('small', { textContent: small })); $('#talk .wheel').append(wheel.back = b('', 'Stop talking', 'Back on the wheel', 'back'), wheel.go = b('go', 'Talk', 'Next on the wheel', 'next'), b('off', 'Turn off', 'Your music or podcast goes on', 'off')) }
+{ const b = (cls, text, small, k) => mk('button', { className: cls, onclick: () => { if (k == 'next') wheel.at = 0; A.chime(k == 'off' ? 'back' : k); setTimeout(() => wheel.turn(k), 90) } }, text, mk('small', { textContent: small })); $('#talk .wheel').append(wheel.back = b('', 'Stop talking', 'Back on the wheel', 'back'), wheel.go = b('go', 'Talk', 'Next on the wheel', 'next'), b('off', 'Turn off', 'Your music or podcast goes on', 'off')) }
 window.onCar = k => wheel.turn(k)
 const nature = () => { try { return JSON.parse(A.natural()) } catch { return {} } }
 $('#car').onclick = () => {

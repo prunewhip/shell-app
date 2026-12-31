@@ -198,7 +198,7 @@ final class Mouth {
                     float[] s = (float[]) say.invoke(null, w[1], voice, speed, steps);
                     long took = SystemClock.elapsedRealtime() - t0, lasts = Math.max(1, s.length * 1000L / rate);
                     Log.i("Shell", "voice: " + lasts + " ms of speech in " + took + " ms, " + steps + " steps");
-                    if (lasts > 1200) steps = took > lasts * 0.7 ? 2 : took < lasts * 0.3 ? 4 : steps; // a busy phone: a little plainer, but no gaps
+                    if (lasts > 1200) steps = took > lasts * 0.8 ? 3 : took < lasts * 0.5 ? 4 : steps; // a busy phone: a little plainer, but no gaps
                     to.put(new Piece(w[0], s, of));
                 }
             } finally {

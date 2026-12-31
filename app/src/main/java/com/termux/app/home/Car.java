@@ -20,7 +20,9 @@ import android.util.Log;
 import android.view.KeyEvent;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Car mode: the steering wheel's buttons talk with Claude. Next and Back go to the Claude page (onCar), which listens, sends
@@ -87,14 +89,17 @@ final class Car {
         }, main);
         says("Press Next to talk");
         session.setActive(true);
+        for (String k : new String[]{"next", "back", "other"}) clicks.put(k, sound(k)); // ready to be heard without a wait
         quietly();
         Log.i("Shell", "car: on, " + (played ? "something played" : "nothing played") + ", " + players.size() + " players known");
     }
 
     private void key(int code) {
+        boolean next = code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD;
+        boolean back = code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_MEDIA_REWIND;
+        click(next ? "next" : back ? "back" : "other"); // heard at once, whatever it leads to, and also when it leads to nothing
         Log.i("Shell", "car: button " + KeyEvent.keyCodeToString(code));
-        if (code == KeyEvent.KEYCODE_MEDIA_NEXT || code == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) tell("next");
-        else if (code == KeyEvent.KEYCODE_MEDIA_PREVIOUS || code == KeyEvent.KEYCODE_MEDIA_REWIND) tell("back");
+        if (next) tell("next"); else if (back) tell("back");
     }
 
     /** What the car's screen shows. */
@@ -138,6 +143,8 @@ final class Car {
         session = null;
         if (silence != null) silence.release();
         silence = null;
+        for (AudioTrack t : clicks.values()) if (t != null) t.release();
+        clicks.clear();
         audio.abandonAudioFocusRequest(focus);
         focus = null;
         Log.i("Shell", "car: off");
@@ -154,25 +161,60 @@ final class Car {
 
     // ---- short sounds, so that nobody has to look
 
-    void chime(String what) {
-        float[][] notes = what.equals("listen") ? new float[][]{{660, 0}, {990, .09f}} : what.equals("send") ? new float[][]{{990, 0}, {660, .09f}}
-            : what.equals("ready") ? new float[][]{{784, 0}} : new float[][]{{330, 0}, {262, .13f}};
-        int hz = 44100, n = (int) (hz * .5f);
+    private final Map<String, AudioTrack> clicks = new HashMap<>();
+
+    /** What a press sounds like: Next goes up, Back goes down, any other button is one low knock. */
+    void click(String which) {
+        AudioTrack t = clicks.get(which);
+        if (t == null) { chime(which); return; }
+        try {
+            t.stop();
+            t.reloadStaticData();
+            t.play();
+        } catch (IllegalStateException e) {
+            chime(which);
+        }
+    }
+
+    /** {Hz, when it begins, how fast it fades}… */
+    private static float[][] notes(String what) {
+        switch (what) {
+            case "next": return new float[][]{{1175, 0, 60}, {1568, .035f, 55}};
+            case "back": return new float[][]{{880, 0, 60}, {587, .035f, 55}};
+            case "other": return new float[][]{{440, 0, 60}};
+            case "listen": return new float[][]{{660, 0, 13}, {990, .09f, 13}};
+            case "send": return new float[][]{{990, 0, 13}, {660, .09f, 13}, {1320, .18f, 13}};
+            case "stop": return new float[][]{{523, 0, 16}, {392, .1f, 16}};
+            case "ready": return new float[][]{{784, 0, 13}};
+            default: return new float[][]{{330, 0, 13}, {262, .13f, 13}};
+        }
+    }
+
+    private AudioTrack sound(String what) {
+        float[][] notes = notes(what);
+        int hz = 44100, n = (int) (hz * (notes[0][2] > 50 ? .14f : .55f));
         float[] s = new float[n];
         for (float[] note : notes) for (int i = 0, at = (int) (note[1] * hz); at + i < n; i++) {
             float t = i / (float) hz;
-            s[at + i] += (float) (Math.sin(2 * Math.PI * note[0] * t) * Math.min(1, t / .006f) * Math.exp(-t * 13) * .28f);
+            s[at + i] += (float) (Math.sin(2 * Math.PI * note[0] * t) * Math.min(1, t / .003f) * Math.exp(-t * note[2]) * .45f);
         }
-        for (int i = 0; i < 1500; i++) s[n - 1 - i] *= i / 1500f;
+        for (int i = 0; i < 1000; i++) s[n - 1 - i] *= i / 1000f;
         try {
             AudioTrack t = new AudioTrack.Builder().setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(n * 4)
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(hz).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).build();
             t.write(s, 0, n, AudioTrack.WRITE_BLOCKING);
-            t.play();
-            main.postDelayed(t::release, 900);
+            return t;
         } catch (RuntimeException e) {
             Log.w("Shell", "car: " + e);
+            return null;
         }
+    }
+
+    void chime(String what) {
+        AudioTrack t = sound(what);
+        if (t == null) return;
+        t.play();
+        main.postDelayed(t::release, 900);
     }
 }
