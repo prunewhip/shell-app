@@ -16,12 +16,14 @@ let at = '', stopped = false, going = false
 function show(state, h, say, ...keys) { at = state; document.body.classList.toggle('on', state == 'on'); document.body.classList.toggle('wait', state == 'wait'); $('main h1').textContent = h; $('#say').textContent = say; $('#keys').replaceChildren(...keys) }
 const nap = ms => new Promise(r => setTimeout(r, ms)), on = () => A.listening(PORT)
 
-/** The programs, the TV's code and the link to this phone: fetched once, from the Termux that has them. */
+/** The programs, the TV's code and the link to this phone: fetched once, and once more after an update of the app (its word is new then). */
 async function own() {
-  if ((await call('exec', '[ -f "$HOME/vizio/phone/phone.py" ] && echo there || echo not')).trim() == 'there') return
-  const t = (A.original('own.txt') || '').trim(); show('wait', 'Getting ready', 'Only this once')
-  if (!/^[\w-]{20,}$/.test(t)) throw { text: 'This app was made without your TV’s settings.' }
-  await call('exec', `cd "$HOME" && curl -fsS -m 90 -o own.tar "http://127.0.0.1:8795/own/${t}" && tar -xf own.tar && rm -f own.tar`).catch(() => { throw { text: 'Your TV’s settings did not come. Open the install page once more, then come back here.' } })
+  const has = (await call('exec', '[ -f "$HOME/vizio/phone/phone.py" ] && { echo there; cat "$HOME/vizio/own.word" 2>/dev/null; } || echo not')).trim().split(/\s+/), t = (A.original('own.txt') || '').trim()
+  if (has[1] == t && t) return
+  const there = has[0] == 'there'; show('wait', 'Getting ready', 'Only this once')
+  if (!/^[\w-]{20,}$/.test(t)) { if (there) return; throw { text: 'This app was made without your TV’s settings.' } }
+  const keep = there ? '--exclude=vizio/phone/state.json' : '' // what was chosen on the remote stays
+  await call('exec', `cd "$HOME" && curl -fsS -m 90 -o own.tar "http://127.0.0.1:8795/own/${t}" && tar -xf own.tar ${keep} && rm -f own.tar && echo ${t} > vizio/own.word`).catch(() => { if (!there) throw { text: 'Your TV’s settings did not come. Open the install page once more, then come back here.' } }) // else it goes on with what it has
 }
 async function start() {
   if (going) return; going = true
@@ -36,8 +38,9 @@ async function start() {
     await nap(9000); on() ? running() : show('off', 'The TV did not answer', (await call('exec', 'tail -n 2 "$HOME/vizio/logs/phone.log"').catch(() => '')).trim().slice(-300), big('Try again', start))
   } catch (e) { show('off', 'That did not work', String(e.text || e.message || e).slice(-400), big('Try again', start)) } finally { going = false }
 }
-function running(open) { show('on', 'Your phone is on the TV', 'It goes on when the phone is locked', big('Touchpad', () => A.open(JSON.stringify(tile))), big('Stop', stop, 'soft')); if (open) A.open(JSON.stringify(tile)) }
-async function stop() { stopped = true; show('wait', 'Stopping', ''); await call('exec', PY + ' stop').catch(() => { }); show('off', 'It is off', 'Open the app and it starts again', big('Put it on the TV', start)) }
+function running(open) { show('on', 'Your phone is on the TV', 'It goes on when the phone is locked', big('Touchpad', () => A.open(JSON.stringify(tile))), big('Stop', stop, 'soft')); if (open) A.open(JSON.stringify(tile)); setTimeout(() => { if (at == 'on' && !on()) off() }, 5000) }
+async function stop() { stopped = true; show('wait', 'Stopping', ''); await call('exec', PY + ' stop').catch(() => { }); off() }
+function off() { stopped = true; show('off', 'It is off', 'Open the app and it starts again', big('Put it on the TV', start)) }
 /** Android switches wireless debugging off when the phone restarts. Once this app may, it switches it on by itself. */
 function link(e) {
   const s = String(e.text || e), dev = () => call('exec', 'am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS >/dev/null').catch(wrong)
@@ -45,6 +48,7 @@ function link(e) {
   if (/Turn on/.test(s)) return show('off', 'One switch, only this once', 'Turn on Wireless debugging. After that the app does it by itself.', big('Open the switch', dev), big('It is on', start, 'soft'))
   show('off', 'Not connected', s, big('Try again', start))
 }
-page.on = { shown() { if (on()) running(); else if (!stopped && at != 'wait') start() }, behind() { stopped = false }, ready() { start() } }
+// Turned off with the remote's own Off, it stays off till the app is opened anew.
+page.on = { shown() { if (on()) running(); else if (at == 'on') off(); else if (!stopped && at != 'wait') start() }, behind() { stopped = false; if (!on()) at = '' }, ready() { start() } }
 start()
 </script></body></html>

@@ -43,7 +43,8 @@ for p in (over / "bin").iterdir():
     if p.name not in keep:
         p.unlink()
 shutil.rmtree(over / "share", ignore_errors=True)
-(over / "etc/profile.d/shell-gpu.sh").unlink(missing_ok=True)
+for n in ("shell-gpu.sh", "shell-claude.sh"):
+    (over / "etc/profile.d" / n).unlink(missing_ok=True)
 for p in (HERE / "bin").glob("*"):
     shutil.copy(p, over / "bin")
     (over / "bin" / p.name).chmod(0o755)
