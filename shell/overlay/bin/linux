@@ -11,6 +11,11 @@ esac
 if ! screen; then
 	export CLASSPATH="${TERMUX_APP__APK_PATH:-$(pm path home.shell </dev/null 2>/dev/null | sed -n 's/^package://p')}" # the app tells its terminals
 	[ -n "$CLASSPATH" ] || { echo "Cannot find this app's own file"; exit 1; }
+	if [ ! -e "$P/share/X11/xkb" ]; then # the screen ends at once without them; they are in Termux's other package list, so not in the app
+		echo "Getting the keyboard files, only this once (4 MB)"
+		(apt-get update && apt-get install -y xkeyboard-config) >"$LOG" 2>&1 </dev/null
+		[ -e "$P/share/X11/xkb" ] || { echo "The keyboard files did not come. Is there internet?"; tail -n 5 "$LOG"; exit 1; }
+	fi
 	rm -f "$P/tmp/.X11-unix/X$D" "$P/tmp/.X$D-lock"
 	(unset LD_LIBRARY_PATH LD_PRELOAD; export TMPDIR=$P/tmp
 	 exec setsid nohup /system/bin/app_process -Xnoimage-dex2oat / --nice-name=linux-screen com.termux.x11.CmdEntryPoint :$D -nolisten tcp >"$LOG" 2>&1 </dev/null) &

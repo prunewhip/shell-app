@@ -3,7 +3,7 @@
 # ones below, with the app name inside them changed to home.shell (convert.py).
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
-PACKAGES=termux-am-socket,mesa-vulkan-icd-freedreno,vulkan-loader-generic,vulkan-tools,openssh,android-tools,rsync,proot,proot-distro,python,git,tmux,jq,zip,wget,x11-repo,xkeyboard-config
+PACKAGES=termux-am-socket,mesa-vulkan-icd-freedreno,vulkan-loader-generic,vulkan-tools,openssh,android-tools,rsync,proot,proot-distro,python,git,tmux,jq,zip,wget,x11-repo
 work=${WORK:-$(mktemp -d)}
 [ -d "$work/termux-packages" ] || git clone -q --depth 1 https://github.com/termux/termux-packages "$work/termux-packages"
 git -C "$work/termux-packages" log -1 --format='termux-packages %h %cs'
