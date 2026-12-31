@@ -108,7 +108,7 @@ public final class HomePanel {
     private final LinearLayout tabs;
     private String now = CLAUDE;
     private String drawn; // how the tabs look
-    private static boolean isLight;
+    private static int lastPaper = Color.BLACK;
     int paper; // behind the pages until they have drawn themselves: the colour they had last
     private boolean front, dead, told, reported;
     private long rendererGoneAt;
@@ -125,6 +125,7 @@ public final class HomePanel {
         // As far as the edges of the screen; the root view keeps what is in it clear of the bars.
         a.getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         paper = a.getPreferences(Context.MODE_PRIVATE).getInt("paper", a.getColor(R.color.shell_paper));
+        lastPaper = paper;
         paint(paper);
         layer.setClickable(true);
         ((ViewGroup) a.findViewById(R.id.activity_termux_root_relative_layout)).addView(layer,
@@ -282,19 +283,20 @@ public final class HomePanel {
     void look(int color, boolean light) {
         if (color != paper) { // the next start begins with it
             a.getPreferences(Context.MODE_PRIVATE).edit().putInt("paper", paper = color).apply();
+            lastPaper = color;
             a.getSplashScreen().setSplashScreenTheme(light ? R.style.Theme_Shell_LightStart : 0);
         }
         bars(color, light);
     }
 
     boolean light() {
-        return isLight = Color.luminance(paper) > .5f;
+        return Color.luminance(paper) > .5f;
     }
 
     /** For the screens that came with Termux: they look as the pages do, unless night-mode in termux.properties says something. */
     public static String night() {
         NightMode own = NightMode.getAppNightMode();
-        return (own != NightMode.SYSTEM ? own : isLight ? NightMode.FALSE : NightMode.TRUE).getName();
+        return (own != NightMode.SYSTEM ? own : Color.luminance(lastPaper) > .5f ? NightMode.FALSE : NightMode.TRUE).getName();
     }
 
     /** What is behind the bars at the top and the bottom, and whether their signs are dark. */
@@ -563,9 +565,9 @@ public final class HomePanel {
     }
 
     /** Programs that ask for it hear whether they are looked at: Claude Code calls only when it is not. */
-    /** Under a page the terminal goes on, but takes no keyboard and is not read out by a screen reader. */
+    /** Under a page the terminal goes on, but takes no keyboard (its own visibility decides that) and is not read out by a screen reader. */
     private void terminal(boolean on) {
-        for (int id : new int[]{R.id.shell_tabs_scroll, R.id.drawer_layout}) a.findViewById(id).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        for (int id : new int[]{R.id.shell_tabs_scroll, R.id.drawer_layout, R.id.terminal_view}) a.findViewById(id).setVisibility(on ? View.VISIBLE : View.INVISIBLE);
         a.findViewById(R.id.terminal_toolbar_view_pager).setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
 

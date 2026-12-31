@@ -142,18 +142,20 @@ def pages():
 
 
 def terminal():
-    write("tour.sh", """{ echo "home $HOME"; echo "machine $(uname -m)"; echo "python $(python3 -c 'print(6*7)')"; git --version; echo "greek αβγ"
-termux-wake-lock; echo "am says $?"; } > ~/tour.out 2>&1
+    # The emulator's translator only starts programs that are called by their whole path ("Unable to get realpath"): r does that.
+    write("tour.sh", """r() { local p; p=$(command -v "$1") || return 127; shift; (exec -a "$p" "$p" "$@"); }
+{ echo "home $HOME"; echo "machine $(r uname -m)"; echo "python $(r python3 -c 'print(6*7)')"; r git --version; echo "greek αβγ"
+r termux-am-socket "startservice --user 0 -a home.shell.service_wake_lock home.shell/com.termux.app.TermuxService"; echo "am says $?"; } > ~/tour.out 2>&1
+r cat ~/tour.out; r ls --color=auto $PREFIX/etc
 """)
     if not tap("Terminal"):
         return
     shot("terminal", 3)
-    sh("input text 'bash%stour.sh'; input keyevent ENTER")
+    sh("input text '.%s./tour.sh'; input keyevent ENTER")
     until(lambda: "am says" in sh(f"cat {FILES}/home/tour.out"), 90)
     said = sh(f"cat {FILES}/home/tour.out")
     ok("the terminal runs programs", f"home {FILES}/home" in said and "python 42" in said and "git version" in said and "greek αβγ" in said, said)
     ok("am reaches the app", "am says 0" in said and "home.shell" in sh("dumpsys power | grep -i -A20 'Wake Locks'"), said)
-    sh("input text 'ls%s-la%s$PREFIX/bin%s|%shead%s-n%s40'; input keyevent ENTER")
     shot("terminal-used", 3)
     sh("input keyevent BACK")
     shot("back-to-the-page", 1)
