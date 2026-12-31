@@ -923,6 +923,20 @@ def send(b):
         return 200, {"run": run.id, "chat": run.chat, "after": 0, "copy": forked}
 
 
+def linux():
+    """Starts the Linux desktop of this Ubuntu (the command `linux`, where there is one) and says where it is to be seen."""
+    cmd, key = f"{HOME}/.local/bin/linux", f"{HOME}/linux-desktop/.key"
+    if not os.access(cmd, os.X_OK):
+        return 404, {"error": "There is no Linux desktop in Termux's Ubuntu."}
+    try:
+        r = subprocess.run([cmd, "start"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=45)
+        if r.returncode:
+            return 500, {"error": r.stdout.strip()[-300:] or "Linux did not start."}
+        return 200, {"url": "http://127.0.0.1:8792/#k=" + open(key).read().strip()}
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 500, {"error": f"Linux did not start: {e}"}
+
+
 WAKE = threading.Event()
 SEEN = [time.time()]  # the last request
 
@@ -1081,6 +1095,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"ok": True})
         if self.path == "/screens" and isinstance(b.get("files"), dict):
             return self.reply(200, {"taken": SCREENS.put(b["files"], bool(b.get("fresh")))})
+        if self.path == "/linux":
+            return self.reply(*linux())
         if self.path == "/restart":  # what started this starts it again (chats keep in Termux, or the app)
             self.close_connection = True
             self.reply(200, {"ok": True})

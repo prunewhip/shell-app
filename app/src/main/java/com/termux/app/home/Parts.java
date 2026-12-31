@@ -100,7 +100,9 @@ final class Parts {
             case "page": panel.main(() -> panel.send(what, "")); break;
             case "web": panel.main(() -> { left(); panel.web.show(name, what); }); break;
             case "tool": panel.pool.execute(() -> tool(t)); break;
-            case "linux": panel.main(() -> screen("com.termux.x11.MainActivity")); quietly(name, what); break;
+            case "linux":
+                if (!Commands.ubuntu()) { panel.pool.execute(this::linuxThere); break; }
+                panel.main(() -> screen("com.termux.x11.MainActivity")); quietly(name, what); break;
             case "quiet": quietly(name, what); break;
             case "app":
                 Intent i = panel.a.getPackageManager().getLaunchIntentForPackage(what);
@@ -110,6 +112,17 @@ final class Parts {
             default: panel.main(() -> panel.run(what.isEmpty() ? "" : name, what));
         }
         return "";
+    }
+
+    /** While Ubuntu is still in Termux its desktop comes from there, as a page: this app's own screen would stay empty. */
+    private void linuxThere() {
+        panel.toast("Starting Linux…");
+        try {
+            String url = panel.chat.json("POST", "/linux", new JSONObject()).getString("url");
+            panel.main(() -> { left(); panel.web.show("Linux", url); });
+        } catch (java.io.IOException | org.json.JSONException e) {
+            panel.toast("Linux: " + e.getMessage());
+        }
     }
 
     private void quietly(String name, String command) {
