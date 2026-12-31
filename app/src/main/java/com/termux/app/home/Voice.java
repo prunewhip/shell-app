@@ -49,6 +49,7 @@ final class Voice implements RecognitionListener {
     private String voice = "";
     private long lastLevel;
     private final Runnable restEars = this::dropEars, restMouth = this::dropMouth, release = this::release;
+    private Mouth natural; // the voice that was fetched; until then, and without it, the phone's own speaks
 
     Voice(HomePanel panel) {
         this.panel = panel;
@@ -58,9 +59,59 @@ final class Voice implements RecognitionListener {
         if (page != null) page.call("onVoice", what, data);
     }
 
+    // ---- the natural voice
+
+    private Mouth natural() {
+        if (natural == null) natural = new Mouth(panel.a, attributes(), (what, data) -> main.post(() -> {
+            if (what.equals("spoken")) ended(String.valueOf(data));
+            else if (what.equals("mute")) { dropNatural(); tell("failed", "The natural voice did not work: " + data); }
+            else tell(what, data);
+        }));
+        return natural;
+    }
+
+    /** It speaks unless one of the phone's own voices was chosen. */
+    private boolean speaksNaturally() {
+        return (voice.isEmpty() || voice.startsWith(Mouth.NAME)) && natural().ready();
+    }
+
+    private void dropNatural() {
+        if (natural != null) natural.drop();
+    }
+
+    /** {possible, ready, fetching, mb} */
+    String naturally() {
+        return "{\"possible\":" + Mouth.possible() + ",\"ready\":" + natural().ready() + ",\"fetching\":" + natural().fetching() + ",\"mb\":" + Mouth.MB + "}";
+    }
+
+    void fetchNatural(OwnPage from) {
+        page = from;
+        Mouth m = natural();
+        panel.pool.execute(m::fetch);
+    }
+
+    /** Ready to speak at once: car mode was turned on. */
+    void warm() {
+        main.removeCallbacks(restMouth);
+        if (speaksNaturally()) natural().warm();
+    }
+
+    boolean listening() {
+        return listening;
+    }
+
     // ---- listening
 
     private Intent wish() {
+        Intent i = plainWish();
+        if (panel.car.on()) // there the button says when it is enough, not a pause
+            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 8000L)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 20000L);
+        return i;
+    }
+
+    private Intent plainWish() {
         return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
@@ -182,6 +233,11 @@ final class Voice implements RecognitionListener {
     void speak(OwnPage from, String id, String text) {
         if (from != null) page = from;
         main.removeCallbacks(restMouth);
+        if (speaksNaturally()) {
+            focus(true);
+            natural().speak(id, text);
+            return;
+        }
         if (mouth == null) {
             mouthReady = false;
             mouth = new TextToSpeech(panel.a.getApplicationContext(), status -> main.post(() -> {
@@ -219,6 +275,7 @@ final class Voice implements RecognitionListener {
 
     void hush() {
         waiting.clear();
+        if (natural != null) natural.hush();
         if (mouth != null && mouthReady) mouth.stop();
         focus(false);
         main.removeCallbacks(restMouth);
@@ -228,6 +285,7 @@ final class Voice implements RecognitionListener {
     void use(String voiceName, float speed) {
         voice = voiceName == null ? "" : voiceName;
         rate = Math.max(0.5f, Math.min(2.5f, speed));
+        if (natural != null || voice.startsWith(Mouth.NAME)) natural().use(voice, rate);
         if (mouth != null && mouthReady) sound();
     }
 
@@ -250,6 +308,8 @@ final class Voice implements RecognitionListener {
         }
         JSONArray all = new JSONArray();
         try {
+            if (natural().ready()) for (int n = 0; n < Mouth.VOICES; n++)
+                all.put(new JSONObject().put("name", Mouth.NAME + n).put("place", "Natural").put("good", true));
             List<android.speech.tts.Voice> list = new ArrayList<>(mouth.getVoices());
             list.sort((x, y) -> y.getQuality() - x.getQuality());
             for (android.speech.tts.Voice v : list) {
@@ -265,7 +325,9 @@ final class Voice implements RecognitionListener {
 
     private void dropMouth() {
         main.removeCallbacks(restMouth);
+        if (panel.car.on()) { main.postDelayed(restMouth, REST); return; } // it answers at any moment
         waiting.clear();
+        dropNatural();
         if (mouth != null) mouth.shutdown();
         mouth = null;
         mouthReady = false;
@@ -279,6 +341,7 @@ final class Voice implements RecognitionListener {
     /** Music and podcasts wait while we talk, and go on after: a moment later, as listening and speaking follow each other. */
     private void focus(boolean on) {
         main.removeCallbacks(release);
+        if (panel.car.on()) return; // the sound is ours until it is turned off
         if (!on) { main.postDelayed(release, 700); return; }
         if (focus != null) return;
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes())
@@ -296,10 +359,11 @@ final class Voice implements RecognitionListener {
 
     /** In use, or used in the last minute. */
     boolean active() {
-        return ears != null || mouth != null;
+        return ears != null || mouth != null || panel.car.on();
     }
 
     void destroy() {
+        panel.car.stop();
         dropEars();
         dropMouth();
         main.removeCallbacks(release);

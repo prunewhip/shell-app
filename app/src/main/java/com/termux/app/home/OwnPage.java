@@ -125,7 +125,7 @@ final class OwnPage {
         if (view == null) return;
         call("onShell", "hidden");
         view.setVisibility(View.GONE);
-        view.onPause();
+        if (!(panel.car.on() && name.equals(HomePanel.CLAUDE))) view.onPause();
     }
 
     /** The screen is off or another app is in front. Commands and speech still reach the page. */
@@ -133,9 +133,14 @@ final class OwnPage {
         if (view != null) view.onPause();
     }
 
+    /** In car mode it goes on working while maps are in front, or the screen is off. */
+    void working(boolean on) {
+        if (view != null) view.setRendererPriorityPolicy(on ? WebView.RENDERER_PRIORITY_IMPORTANT : WebView.RENDERER_PRIORITY_BOUND, !on);
+    }
+
     void drop() {
         if (view == null) return;
-        if (tried == null && name.equals(HomePanel.CLAUDE)) panel.left();
+        if (tried == null && name.equals(HomePanel.CLAUDE)) { panel.left(); panel.car.stop(); }
         panel.layer.removeView(view);
         view.destroy();
         view = null;

@@ -35,9 +35,10 @@ body{display:flex;flex-direction:column}.dock{display:none}#low{order:2}#now{ord
 #talk p{font-size:21px;font-weight:500;line-height:1.45;letter-spacing:-.015em;max-height:30vh;overflow-y:auto;scrollbar-width:none;min-height:62px;overflow-wrap:anywhere}#talk small{color:#cfcabd;font-size:16px;min-height:50px;display:block;padding-top:14px}
 #orb{flex:1;display:grid;place-items:center;width:100%;position:relative}#orb i{grid-area:1/1;width:196px;height:196px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffe9dc,#f2a583 34%,#cb6640 68%,#8c3d23);box-shadow:0 0 80px #e8926f70,inset 0 2px 0 #ffffff66,inset -10px -14px 40px #6d2c1773;transform:scale(calc(.86 + var(--l,0)*.3));transition:transform .09s linear}
 #orb i+i{background:none;border:2px solid #f2a583;box-shadow:none;opacity:.35;transform:scale(calc(.98 + var(--l,0)*.62))}#talk.think #orb i{animation:breathe 1.9s ease-in-out infinite}#talk.speak #orb i{animation:breathe .9s ease-in-out infinite}#talk.rest #orb i{filter:saturate(.35) brightness(.7)}@keyframes breathe{50%{transform:scale(1.05)}}
+#talk .wheel{display:none;width:100%;grid-template-columns:1fr 1.5fr;gap:12px}#talk.car .wheel{display:grid}#talk.car .keys{display:none}#talk .wheel button{min-height:86px;border-radius:28px;background:#ffffff24;font-size:19px;font-weight:600;line-height:1.25;text-align:center;padding:8px 10px}#talk .wheel small{min-height:0;padding:3px 0 0;font-size:14px;font-weight:500}#talk .wheel .go{background:var(--fill)}#talk .wheel .go small{color:#fff}#talk .wheel .off{grid-column:1/3;min-height:60px;font-size:17px}#talk.car p{font-size:24px}#talk.ready #orb i{filter:saturate(.6) brightness(.85)}#talk.car #orb{min-height:0;max-height:250px;margin:auto}#talk.car #orb i{width:150px;height:150px}
 #talk .keys{display:flex;gap:24px}#talk .keys button{width:68px;height:68px;border-radius:34px;background:#ffffff24}#talk .keys svg{width:28px;height:28px}#talk .keys .end{background:var(--fill)}
 </style></head><body>
-<div class="top"><button id="menu" class="ib" aria-label="Your chats"></button><button id="title"><b>Claude</b><small></small></button><button id="fresh" class="ib" aria-label="New chat"></button></div>
+<div class="top"><button id="menu" class="ib" aria-label="Your chats"></button><button id="title"><b>Claude</b><small></small></button><button id="car" class="ib" aria-label="Car mode"></button><button id="fresh" class="ib" aria-label="New chat"></button></div>
 <div id="log"><div id="top"></div><div id="msgs"></div><div id="st"><div class="spark"></div><span></span><small></small></div></div>
 <div id="low"><button id="down" class="ib" aria-label="To the end"></button><div id="ask" role="alertdialog"></div>
 <div id="box" class="ask"><div id="pics"></div><textarea id="in" rows="1" data-hint="Ask Claude to do anything|Ask Claude" autocapitalize="sentences"></textarea>
@@ -45,7 +46,7 @@ body{display:flex;flex-direction:column}.dock{display:none}#low{order:2}#now{ord
 <input id="file" type="file" accept="image/*" multiple hidden>
 <div id="veil"></div><div id="side"><label class="field"><input id="q" placeholder="Search everything that was said" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label><button class="big" id="new2">New chat</button><div id="list"></div><div id="use"></div></div>
 <div id="read"><div class="top"></div><label class="field"><input id="rq" placeholder="Find in this chat" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label><div id="text" class="sel"></div><button class="big" id="goon">Go on with this chat</button></div>
-<div id="talk"><div id="orb"><i></i><i></i></div><p></p><small></small><div class="keys"></div></div>
+<div id="talk"><div id="orb"><i></i><i></i></div><p></p><small></small><div class="keys"></div><div class="wheel"></div></div>
 <script src="shell.js"></script>
 <script>
 const chat = (m, p, b) => call('chat', m, p, b ? JSON.stringify(b) : '').then(JSON.parse)
@@ -133,10 +134,10 @@ async function wakeThere(typed) {
   fill(mk('div', { className: 'line', textContent: 'Waking Claude in Termux…' }))
   try { await call('wakeClaude'); if (!invited) connect() } catch (e) { trouble({ code: 0, text: typed == 'chats link' ? 'none' : 'asleep' }); note('It did not answer', e.code == 504 ? `Swipe in from the left edge of Termux, tap New session, and type there:\n\n${typed}` : e.text) }
 }
-function trouble(e) {
+function trouble(e, byHand) {
   const t = e && e.code === 0 ? e.text : ''
   if (!t) { fail(e && e.text || e); return }
-  setBusy(false)
+  setBusy(false); if (t == 'asleep' && !byHand && revive.run()) return
   const st = state(), w = mk('div', { id: 'hi' }, mk('div', { className: 'orb', innerHTML: svg('spark') })), again = big('Try again', () => { fill(hello()); connect() }, t == 'asleep' ? 'soft' : '')
   if (t == 'none') {
     const code = mk('input', { inputMode: 'numeric', placeholder: '6 digits', value: invited, maxLength: 7, style: 'font-size:25px;letter-spacing:4px' })
@@ -144,6 +145,40 @@ function trouble(e) {
       card(row('Put a new Claude in this app', () => sure('A new Claude, here', `This gets Ubuntu and Claude Code from their own sites and puts them inside Shell (about 1.5 GB; ${(st.free / 1e9).toFixed(1)} GB is free). At the end you sign in once.`, 'Set it up', () => A.run('Claude', 'claude-setup')), { g: 'box', sub: 'Then Shell needs no other app' }), row('Bring everything from Termux', moving, { g: 'down', sub: 'Your Ubuntu with Claude, chats and projects' })))
   } else w.append(mk('h1', { textContent: { asleep: 'Claude is asleep in Termux', stranger: 'Something else answers there', failed: 'Claude did not start' }[t] || 'The line broke' }), mk('p', { style: 'color:var(--dim);margin-bottom:22px', textContent: { asleep: 'Shell opens Termux for a moment to wake it, and comes back. Once your Ubuntu has moved into Shell this is not needed.', stranger: 'Another program uses Claude’s place on this phone, so Shell told it nothing.', failed: 'Ubuntu may still be starting.' }[t] || 'What you sent may or may not have arrived.' }), t == 'asleep' ? big('Wake it', () => wakeThere('chats on')) : '', t == 'asleep' ? mk('div', { style: 'height:10px' }) : '', again)
   fill(w)
+}
+// Android ends programs when memory is short. Then Claude starts again by itself, in the same chat, and goes on where it was;
+// a message that did not reach it is sent. Three times in ten minutes at most; after that there are buttons.
+const revive = {
+  tries: 0, last: 0, on: false, wait: false, cut: null, pause: 2500, times: [],
+  ON: 'You were cut off in the middle: the phone ended you, probably because its memory was full. See what is done already and go on from there, with less running at the same time.',
+  /** cut: the chat it happened in, {id, title}, with was: true when Claude was at work, or text and pics that are still to be sent */
+  run(cut) {
+    if (cut) this.cut = cut; if (this.on) return true; if (away) return this.wait = true // from behind, Android lets this app open nothing
+    if (Date.now() - this.last > 6e5) this.tries = 0; this.last = Date.now(); if (++this.tries > 3) return false
+    this.on = true; setBusy(false); this.page(); this.start(); return true
+  },
+  page() {
+    const from = Date.now(), t = mk('small', { style: 'display:block;color:var(--dim);margin:-10px 0 22px;font-size:16px' }), tick = () => { if (!t.isConnected && t.parentNode) return; t.textContent = Math.round((Date.now() - from) / 1000) + ' s' }; tick()
+    fill(mk('div', { id: 'hi', className: 'again' }, mk('div', { className: 'orb', innerHTML: svg('spark') }), mk('h1', { textContent: 'Claude is starting again' }), mk('p', { style: 'color:var(--dim);margin-bottom:22px', textContent: 'Android ended it, probably to free memory. Your chats are safe' + (this.cut ? ', and this one goes on by itself.' : '.') }), t, big('Open Termux and start it now', () => this.open(), 'soft')))
+    clearInterval(this.clock); this.clock = setInterval(() => this.on ? document.hidden || tick() : clearInterval(this.clock), 1000)
+  },
+  async up() { try { await chat('GET', '/state'); return true } catch { return false } },
+  async start() {
+    const nap = ms => new Promise(r => setTimeout(r, ms)) // its keeper in Termux needs a few seconds; when all of Termux is gone, Termux is opened
+    for (let i = 0; i < 4 && this.on; i++) { if (await this.up()) return this.done(); await nap(this.pause) }
+    if (this.on) this.open()
+  },
+  async open() { if (this.opens) return; this.opens = true; let e; try { if (!state().claude) await call('wakeClaude') } catch (x) { e = x } this.opens = false; if (!this.on) return; if (await this.up()) return this.done(); this.on = false; trouble({ code: 0, text: 'asleep' }, true); if (e && e.code != 504) note('It did not start', e.text) },
+  async done() {
+    if (!this.on) return; this.on = false; const c = this.cut; this.cut = null; chats = await chat('GET', '/chats').catch(() => chats); keep('chats', chats.slice(0, 40)); warm = true
+    if (!c) return C.id ? openChat(C) : fill(hello()); if (c.id) await openChat(c); else newChat()
+    if (c.text || c.pics?.length) { pics = c.pics || []; return send(c.text) } if (c.was && !busy) this.goOn()
+  },
+  goOn() { // twice in a quarter of an hour by itself: what fills the memory each time should not go round for ever
+    const t = Date.now(); this.times = kept('revived', []).filter(x => t - x < 9e5); const go = () => { line('Claude was cut off. It goes on from there.'); send(this.ON) }
+    if (this.times.length < 2) { keep('revived', [...this.times, t]); return go() } line('Claude was cut off again.', mk('button', { textContent: 'Go on', onclick: x => { x.target.closest('.line').remove(); go() } }))
+  },
+  async byHand() { shut(); const c = C.id ? { ...C } : null; try { await chat('POST', '/restart', {}) } catch { } this.tries = 0; this.run(c) }
 }
 function fail(t, text) { keepLow(() => msgs.append(mk('div', { className: 'err' }, String(t || 'It stopped without a reason.'), text ? mk('button', { textContent: 'Put my message back', onclick: e => { box.value = text; grow(); e.target.closest('.err').remove() } }) : ''))) }
 async function connect() { try { chats = await chat('GET', '/chats'); keep('chats', chats.slice(0, 40)); warm = true; if ($('#hi') && !C.id) fill(hello()); if (document.body.classList.contains('side')) drawList() } catch (e) { if (!C.id || !msgs.children.length) trouble(e) } }
@@ -162,7 +197,7 @@ async function send(text, spokenTo) {
     if (r.copy) msgs.append(mk('div', { className: 'line', textContent: 'This chat is also open in a terminal, so this goes on in a copy of it.' }))
     C.id = r.chat; keep('open', { ...C, at: Date.now() }); paintTitle()
     if (r.run != run) { run = r.run; seen = r.after; A.follow(run, seen) }
-  } catch (e) { if (C != at) return; pending = 0; setBusy(false); if (e.code === 0 && e.text != 'cut' && !C.id) { box.value = text; pics = p; drawPics(); trouble(e) } else fail(e.code === 0 ? 'Claude could not be reached (' + e.text + ').' : (() => { try { return JSON.parse(e.text).error } catch { return e.text } })(), text); if (talk.on) talk.rest('Claude could not be reached') }
+  } catch (e) { if (C != at) return; pending = 0; setBusy(false); if (e.code === 0 && e.text == 'asleep' && revive.run({ ...C, text, pics: p })) return; if (e.code === 0 && e.text != 'cut' && !C.id) { box.value = text; pics = p; drawPics(); trouble(e) } else fail(e.code === 0 ? 'Claude could not be reached (' + e.text + ').' : (() => { try { return JSON.parse(e.text).error } catch { return e.text } })(), text); if (talk.on) talk.rest('Claude could not be reached') }
 }
 let ticker, told = ''
 const status = t => { $('#st span').textContent = t; if (busy && t != told) A.doing(told = t, C.title || 'Claude', began) }
@@ -194,7 +229,7 @@ const E = {
   limits(e) { limits = e.limits; keep('limits', limits) },
   end(e) {
     endLive(); group = null; const took = Date.now() - began; asks = []; drawAsk(); setBusy(false)
-    if (e.stopped) line('Stopped.', mk('button', { textContent: 'Go on', onclick: x => { x.target.closest('.line').remove(); send('Go on from where you stopped.') } })); else if (!e.ok) fail(e.error)
+    if (e.stopped) line('Stopped.', mk('button', { textContent: 'Go on', onclick: x => { x.target.closest('.line').remove(); send('Go on from where you stopped.') } })); else if (!e.ok && (e.died || e.error == 'Claude Code stopped.') && C.id) setTimeout(() => busy || revive.goOn(), 1200); else if (!e.ok) fail(e.error)
     if (e.screens && e.ok) A.takeScreens(C.title || 'A change by Claude')
     if (took > 8000 && !e.stopped) A.notify(C.title || 'Claude is done', (e.ok ? spoken(lastText) : e.error || '').slice(0, 220))
     talk.ended(); warm = false
@@ -202,7 +237,7 @@ const E = {
   gone() { run = null; if (busy) setBusy(false) }
 }
 window.onEvents = (r, lines) => { if (r != run) return; for (const l of lines.split('\n')) if (l) { const e = JSON.parse(l); seen = e.n + 1; E[e.t] && E[e.t](e) } }
-window.onCut = r => { if (r != run) return; if (!busy) { run = null; return } setTimeout(async () => { if (r != run) return; try { const s = await chat('GET', '/state'); if (Object.values(s.running).includes(r)) A.follow(r, seen); else { run = null; setBusy(false); openChat(C) } } catch (e) { run = null; setBusy(false); fail('The line to Claude broke.') } }, 700) }
+window.onCut = r => { if (r != run) return; if (!busy) { run = null; return } setTimeout(async () => { if (r != run) return; try { const s = await chat('GET', '/state'); if (Object.values(s.running).includes(r)) A.follow(r, seen); else { run = null; setBusy(false); openChat(C) } } catch (e) { run = null; setBusy(false); if (!(C.id && revive.run({ ...C, was: true }))) fail('The line to Claude broke.') } }, 700) }
 
 // ---- Claude asks
 function drawAsk() {
@@ -232,7 +267,7 @@ $('#file').onchange = async e => {
 }
 $('#add').onclick = () => sheet(head('Add'), card(row('Pictures', () => { shut(); $('#file').click() }, { g: 'photo', sub: 'From your gallery or camera roll' }), row('A file', () => { shut(); A.show('files.html', JSON.stringify({ pick: true })) }, { g: 'folder', sub: 'Claude opens it where it is' })))
 const choose = (title, all, is, f) => [cap(title), card(...Object.entries(all).map(([k, v]) => row(Array.isArray(v) ? v[0] : v, () => { f(k); saveSet(); options() }, { sub: Array.isArray(v) ? v[1] : '', end: k == is ? '✓' : '' })))]
-const options = () => { const t = $('#sheet').scrollTop; sheet(head('How Claude works'), ...choose('What it may do', MODES, set.mode, k => set.mode = k), ...choose('Which Claude', MODELS, set.model, k => set.model = k), ...choose('How hard it thinks', EFFORT, set.effort, k => set.effort = k), big('Done', shut)); $('#sheet').scrollTop = t }
+const options = () => { const t = $('#sheet').scrollTop; sheet(head('How Claude works'), ...choose('What it may do', MODES, set.mode, k => set.mode = k), ...choose('Which Claude', MODELS, set.model, k => set.model = k), ...choose('How hard it thinks', EFFORT, set.effort, k => set.effort = k), cap('When it hangs'), card(row('Restart Claude', () => revive.byHand(), { g: 'undo', sub: 'This chat goes on after it' })), big('Done', shut)); $('#sheet').scrollTop = t }
 $('#mode').onclick = options
 
 // ---- speaking, sentence by sentence: it can wait and go on
@@ -250,6 +285,7 @@ const aloud = {
 }
 page.local = () => aloud.btn ? [{ id: 'aloud', kind: 'aloud', title: 'Reading aloud', sub: speaker.q[0]?.t || '', on: !speaker.paused, do: w => { w == 'stop' ? aloud.stop() : w == 'play' ? speaker.play() : speaker.pause(); now.draw() } }] : []
 page.voice = (what, d) => {
+  if (/fetch/.test(what)) return fetched(what, d)
   if (what == 'spoken') { speaker.heard(String(d)); if (aloud.btn) now.draw(); return true }
   if (what == 'lost') { if (aloud.btn) { speaker.pause(); now.draw() } else if (talk.on) talk.pause(); return true } // a call, or another app wants the sound
   if (talk.on) { talk.heard(what, d); return true }
@@ -258,20 +294,21 @@ page.voice = (what, d) => {
 // ---- a conversation by voice: it listens, answers aloud while it is still writing, and listens again
 let away = false // this page is not on the screen: what Claude says is still read aloud, but nothing listens
 const talk = {
-  on: false, state: '', quiet: 0, asked: null,
-  paint(s, small, words) { this.state = s; $('#talk').className = 'on ' + s; if (small != null) $('#talk small').textContent = small; if (words != null) $('#talk p').textContent = words; if (s != 'listen') $('#orb').style.setProperty('--l', 0); this.key.innerHTML = svg(s == 'rest' ? 'play' : 'pause'); this.key.ariaLabel = s == 'rest' ? 'Go on' : 'Pause' },
-  open() { aloud.stop(); ears.off(); this.on = true; this.quiet = 0; this.asked = null; speaker.stop(); speaker.end = () => this.next(); A.awake(true); A.look('#171716', false); box.blur(); this.listen() },
-  close() { this.on = false; $('#talk').className = ''; A.deaf(); speaker.stop(); A.hush(); A.awake(false); paintBars(); bottom() },
-  listen() { if (!this.on) return; if (away) return this.rest(); this.paint('listen', 'Listening', this.asked ? null : ''); A.listen(voice().online) },
+  on: false, state: '', quiet: 0, asked: null, car: false,
+  paint(s, small, words) { this.state = s; $('#talk').className = (this.car ? 'on car ' : 'on ') + s; if (this.car) wheel.paint(s); if (small != null) $('#talk small').textContent = small; if (words != null) $('#talk p').textContent = words; if (s != 'listen') $('#orb').style.setProperty('--l', 0); this.key.innerHTML = svg(s == 'rest' ? 'play' : 'pause'); this.key.ariaLabel = s == 'rest' ? 'Go on' : 'Pause' },
+  open(car) { aloud.stop(); ears.off(); this.on = true; this.car = !!car; this.quiet = 0; this.asked = null; speaker.stop(); speaker.end = () => this.next(); A.awake(true); A.look('#171716', false); box.blur(); if (this.car) { A.car(true); A.useVoice(voice().voice, voice().rate); wheel.ready('', '') } else this.listen() },
+  close() { this.on = false; $('#talk').className = ''; A.deaf(); speaker.stop(); A.hush(); if (this.car) { this.car = false; wheel.off() } A.awake(false); paintBars(); bottom() },
+  listen() { if (!this.on) return; if (this.car) return wheel.ready(); if (away) return this.rest(); this.paint('listen', 'Listening', this.asked ? null : ''); A.listen(voice().online) },
   rest(why) { this.paint('rest', why || 'Tap play to go on') },
-  pause() { A.deaf(); if (speaker.q.length) speaker.pause(); this.rest('Paused') }, go() { this.quiet = 0; if (speaker.q.length) { speaker.play(); this.paint('speak', 'Tap the light to interrupt') } else this.next() },
-  say(t) { if (speaker.add(t)) { if (this.state != 'rest') this.paint('speak', 'Tap the light to interrupt', t.length < 400 ? spoken(t) : speaker.q.at(-1).t) } },
+  pause() { if (this.car) return wheel.quiet(); A.deaf(); if (speaker.q.length) speaker.pause(); this.rest('Paused') }, go() { this.quiet = 0; if (speaker.q.length) { speaker.play(); this.paint('speak', 'Tap the light to interrupt') } else this.next() },
+  say(t) { if (this.car && wheel.holds()) return; if (speaker.add(t)) { if (this.state != 'rest') this.paint('speak', 'Tap the light to interrupt', t.length < 400 ? spoken(t) : speaker.q.at(-1).t) } },
   feed(w) { if (!this.on) return; const from = w.said || 0, t = w.text; let cut = -1; for (const m of t.slice(from).matchAll(/[.!?](?=\s)|\n/g)) cut = from + m.index + 1; if (cut > from && (t.slice(0, cut).match(/^\s*(```|~~~)/gm) || []).length % 2 == 0) { w.said = cut; this.say(t.slice(from, cut)) } },
   flush(w) { if (this.on && w.text) { const t = w.text.slice(w.said || 0); w.said = w.text.length; if (t.trim()) this.say(t) } },
   ask(e) { if (!this.on) return; this.asked = e; this.say(e.questions ? e.questions[0].question + ' ' + e.questions[0].options.map(o => o.label).join(', or ') + '?' : `Claude wants to do this: ${e.about}. Yes or no?`) },
-  ended() { if (this.on && !speaker.q.length && this.state != 'rest') this.next() },
-  next() { if (!this.on || this.state == 'rest' && speaker.paused) return; if (this.asked || !busy) this.listen(); else this.paint('think', 'Thinking') },
+  ended() { if (this.car && (wheel.muted = false, wheel.hears())) return; if (this.on && !speaker.q.length && this.state != 'rest') this.next() },
+  next() { if (!this.on || this.state == 'rest' && speaker.paused) return; if (this.car) { if (wheel.hears()) return; if (!busy || this.asked) A.chime('ready'); return wheel.on() } if (this.asked || !busy) this.listen(); else this.paint('think', 'Thinking') },
   heard(what, d) {
+    if (this.car) return wheel.heard(what, d)
     if (what == 'level') { if (this.state == 'listen') $('#orb').style.setProperty('--l', d); return }
     if (what == 'ready') { navigator.vibrate && navigator.vibrate(12); return }
     if (what == 'partial') { this.paint('listen', 'Listening', d); return }
@@ -287,14 +324,61 @@ const talk = {
     if (/^(no|nope|no thanks|dont|do not|stop|no dont)$/.test(t)) return done(false)
     this.say('Please say just yes, or no.')
   },
-  tap() { if (this.state == 'speak') { speaker.stop(); A.hush(); if (busy && !this.asked) chat('POST', '/stop', { run }).catch(() => { }); setTimeout(() => this.listen(), 250) } else if (this.state == 'listen') A.enough(); else if (this.state == 'rest') this.go() }
+  tap() { if (this.car) return wheel.turn('next'); if (this.state == 'speak') { speaker.stop(); A.hush(); if (busy && !this.asked) chat('POST', '/stop', { run }).catch(() => { }); setTimeout(() => this.listen(), 250) } else if (this.state == 'listen') A.enough(); else if (this.state == 'rest') this.go() }
 }
 $('#orb').onclick = () => talk.tap()
+// ---- in the car, by the steering wheel: Next begins to listen, Next again sends it, Back makes Claude stop talking.
+// Android ends its listening at a pause: here it goes on until the button, and what was said in between is put together.
+const wheel = {
+  got: '', part: '', ending: 0, silent: 0, at: 0, muted: false,
+  hears: () => talk.state == 'listen' || !!wheel.ending, holds: () => wheel.muted || wheel.hears(),
+  paint(s) { const l = this.hears(); this.go.firstChild.data = l ? 'Send' : 'Talk'; this.back.firstChild.data = l ? 'Cancel' : 'Stop talking' },
+  ready(small, words) { talk.paint('ready', small || (talk.asked ? 'Press Next to answer' : 'Press Next to talk'), words); A.carSays(talk.asked ? 'Press Next to answer' : 'Press Next to talk') },
+  turn(k) {
+    if (!talk.on || !talk.car) return; if (k == 'off') return talk.close(); if (k == 'lost') return this.quiet()
+    if (k == 'back') { if (this.hears()) { A.deaf(); A.chime('error'); this.clear(); return this.on() } if (talk.state != 'speak') return; this.muted = busy; speaker.stop(); A.hush(); return this.on() }
+    const t = Date.now(); if (t - this.at < 700) return; this.at = t // pressed twice in a row is once
+    if (this.ending) return; if (talk.state == 'listen') return this.finish()
+    speaker.stop(); A.hush(); this.clear(); this.silent = 0; navigator.vibrate && navigator.vibrate(12); A.chime('listen'); talk.paint('listen', 'Listening. Next sends it', ''); A.carSays('Listening'); setTimeout(() => talk.state == 'listen' && A.listen(voice().online), 220)
+  },
+  clear() { clearTimeout(this.ending); this.ending = 0; this.got = this.part = ''; if (talk.state == 'listen') talk.state = '' },
+  on() { if (busy && !talk.asked) { talk.paint('think', 'Thinking'); A.carSays('Thinking') } else this.ready() },
+  quiet() { if (this.hears()) A.deaf(); speaker.stop(); A.hush(); this.clear(); this.ready() },
+  finish() { A.chime('send'); this.ending = setTimeout(() => this.send(), 2500); talk.paint('think', 'Sending', this.all()); A.enough() },
+  all() { return (this.got + ' ' + this.part).trim() },
+  send() {
+    const t = this.all(); A.deaf(); this.clear(); this.muted = false
+    if (!t) { A.chime('error'); return busy ? this.on() : this.ready('I heard nothing. Press Next to try again', '') }
+    A.carSays('Thinking'); if (talk.asked) return talk.reply(t); talk.paint('think', 'Thinking', t); send(t, true)
+  },
+  heard(what, d) {
+    if (what == 'level') { if (talk.state == 'listen') $('#orb').style.setProperty('--l', d); return }
+    if (what == 'pack') { talk.close(); return pack(d) }
+    if (!this.hears()) return
+    if (what == 'partial') { this.part = d; this.silent = 0; talk.paint(talk.state, null, this.all()) }
+    else if (what == 'final' || what == 'quiet') {
+      if (what == 'final') { this.got = (this.got + ' ' + d).trim(); this.silent = 0; this.part = '' } else { this.got = this.all(); this.part = '' }
+      if (this.ending) return this.send(); talk.paint('listen', null, this.got)
+      if (++this.silent > 12) { A.chime('error'); this.clear(); return this.ready('I heard nothing for a while. Press Next to talk', '') }
+      setTimeout(() => talk.state == 'listen' && !this.ending && A.listen(voice().online), 150)
+    } else if (what == 'failed') { A.chime('error'); if (this.all()) return this.send(); this.clear(); this.ready(d, '') }
+  },
+  off() { this.clear(); this.muted = false; A.car(false) }
+}
+{ const b = (cls, text, small, k) => mk('button', { className: cls, onclick: () => { if (k == 'next') wheel.at = 0; wheel.turn(k) } }, text, mk('small', { textContent: small })); $('#talk .wheel').append(wheel.back = b('', 'Stop talking', 'Back on the wheel', 'back'), wheel.go = b('go', 'Talk', 'Next on the wheel', 'next'), b('off', 'Turn off', 'Your music or podcast goes on', 'off')) }
+window.onCar = k => wheel.turn(k)
+const nature = () => { try { return JSON.parse(A.natural()) } catch { return {} } }
+$('#car').onclick = () => {
+  const n = nature(); if (n.ready || !n.possible || kept('carVoice') == 'phone') return talk.open(true)
+  sheet(head('Car mode'), mk('p', { className: 't', textContent: 'Next on the steering wheel: talk. Next again: send. Back: Claude stops talking.' }), card(row('Get the natural voice', () => { shut(); fetchVoice() }, { g: 'down', sub: n.mb + ' MB, only once. It speaks on this phone, free and without the internet' }), row('Use the phone’s own voice', () => { keep('carVoice', 'phone'); shut(); talk.open(true) }, { g: 'say', sub: 'You can get the other one in Voice settings' })))
+}
+function fetchVoice(then = () => talk.open(true)) { fetchVoice.then = then; sheet(head('Getting the voice'), mk('p', { className: 't', id: 'vf', textContent: 'Starting…' }), big('Go on without it', () => { shut(); fetchVoice.then = null; talk.open(true) }, 'soft')); A.fetchNatural() }
+const fetched = (what, d) => { const f = $('#vf'); if (what == 'fetch') { if (f) f.textContent = d + '% of 145 MB' } else if (what == 'fetched') { const go = fetchVoice.then; fetchVoice.then = null; if (go) { shut(); go() } } else { fetchVoice.then = null; note('The voice did not come', d) } return true }
 $('#talk .keys').append(ib('gear', 'Voice settings', () => voices()), talk.key = ib('pause', 'Pause', () => talk.state == 'rest' ? talk.go() : talk.pause()), ib('x', 'End', () => talk.close(), 'end'))
 async function voices() {
   const back = talk.on; if (back) talk.close()
   const try1 = () => { const v = voice(); A.hush(); A.useVoice(v.voice, v.rate); A.speak('try', 'This is how I sound.') }, pick = (o, sound) => { setVoice(o); if (sound) try1(); draw(list) }; let list = []
-  const draw = all => { const v = voice(); list = all; sheet(head('Voice'), cap('How fast'), chips([[.85, 'Slower'], [1, 'Normal'], [1.2, 'A little faster'], [1.45, 'Fast']], v.rate, r => pick({ rate: r }, 1)), cap('Understanding you'), card(row('On this phone only', () => pick({ online: false }), { sub: 'Nothing you say leaves it', end: v.online ? '' : '✓' }), row('Google online', () => pick({ online: true }), { sub: 'Google hears what you say to it', end: v.online ? '✓' : '' })), cap('Who speaks'), card(...all.slice(0, 14).map((x, i) => row('Voice ' + (i + 1), () => pick({ voice: x.name }, 1), { sub: [x.place, x.good && 'best quality'].filter(Boolean).join(' · '), end: v.voice == x.name ? '✓' : '' }))), big('Done', () => { shut(); if (back) talk.open() })) }
+  const draw = all => { const v = voice(); list = all; sheet(head('Voice'), cap('How fast'), chips([[.85, 'Slower'], [1, 'Normal'], [1.2, 'A little faster'], [1.45, 'Fast']], v.rate, r => pick({ rate: r }, 1)), cap('Understanding you'), card(row('On this phone only', () => pick({ online: false }), { sub: 'Nothing you say leaves it', end: v.online ? '' : '✓' }), row('Google online', () => pick({ online: true }), { sub: 'Google hears what you say to it', end: v.online ? '✓' : '' })), cap('Who speaks'), card(nature().possible && !nature().ready && row('Get the natural voice', () => fetchVoice(voices), { g: 'down', sub: '145 MB, only once. Free, and without the internet' }), ...all.slice(0, 18).map((x, i) => row('Voice ' + (i + 1), () => pick({ voice: x.name }, 1), { sub: [x.place, x.good && 'best quality'].filter(Boolean).join(' · '), end: v.voice == x.name || !v.voice && x.name == 'natural-0' ? '✓' : '' }))), big('Done', () => { shut(); if (back) talk.open() })) }
   draw([]); try { draw(JSON.parse(await call('voices'))) } catch { }
 }
 
@@ -342,14 +426,14 @@ let rt; $('#rq').oninput = () => { clearTimeout(rt); const q = $('#rq').value.tr
 $('#goon').onclick = () => openChat(chats.find(x => x.id == R.c.id) || R.c)
 
 // ---- the rest
-for (const [id, g] of [['menu', 'menu'], ['fresh', 'pen'], ['add', 'plus'], ['mic', 'mic'], ['down', 'down']]) $('#' + id).innerHTML = svg(g)
+for (const [id, g] of [['menu', 'menu'], ['fresh', 'pen'], ['car', 'car'], ['add', 'plus'], ['mic', 'mic'], ['down', 'down']]) $('#' + id).innerHTML = svg(g)
 $('#st .spark').innerHTML = svg('spark'); document.querySelectorAll('.field').forEach(f => f.prepend(glyph('search')))
 $('#menu').onclick = () => side(true); $('#veil').onclick = () => side(false); $('#fresh').onclick = $('#new2').onclick = newChat; page.again = () => C.id || busy ? $('#down').onclick() : box.focus()
 $('#title').onclick = () => C.id ? chatMenu(chats.find(c => c.id == C.id) || { ...C, when: Date.now() / 1000 }) : options()
 let x0, y0, slide; log.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; slide = !e.target.closest('pre,.tab,.chips') && x0 > 28 }, { passive: true }); log.addEventListener('touchend', e => { const t = e.changedTouches[0]; if (slide && t.clientX - x0 > 80 && Math.abs(t.clientY - y0) < 50 && !getSelection().toString()) side(true) }, { passive: true })
 window.goBack = () => { const b = document.body.classList; if (b.contains('up')) { shut(); return true } if (talk.on) { talk.close(); return true } if ($('#read').classList.contains('on')) { $('#read').classList.remove('on'); return true } if (b.contains('side')) { side(false); return true } if (C.id && !busy) { newChat(); return true } return false }
 function takeIn(m) { let o; try { o = JSON.parse(m) } catch { o = { put: m } } if (o.ask) { newChat(); send(o.ask) } else if (o.chat) { if (o.chat != C.id) openChat({ id: o.chat, title: o.title }) } else if (o.put) { box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + o.put + '\n'; grow(); box.focus() } else if (o.voice) talk.open(); else if (o.code) { invited = o.code; connect() } }
-page.on = { shown() { away = false; const m = A.take(); if (m) takeIn(m) }, hidden() { page.on.behind() }, behind() { away = true; if (talk.on && talk.state == 'listen') { A.deaf(); talk.rest() } }, ready() { if ($('#hi')) connect() } }
+page.on = { shown() { away = false; const m = A.take(); if (m) takeIn(m); if (revive.wait) { revive.wait = false; revive.run() } else if (chats.length && !revive.on && !$('#hi:not(.again) input')) chat('GET', '/state').catch(e => { if (e.text == 'asleep') revive.run(busy ? { ...C, was: true } : null) }) }, hidden() { page.on.behind() }, behind() { away = true; if (talk.on && !talk.car && talk.state == 'listen') { A.deaf(); talk.rest() } }, ready() { if ($('#hi')) connect() } }
 nav('claude.html'); paintMode(); paintGo()
 { const m = A.take(), o = kept('open'), last = o && Date.now() - o.at < 30 * 60e3; if (last && !/"(ask|chat)"/.test(m)) openChat(o); else { fill(hello()); if (!chats.length) connect() } box.value = kept('draft', ''); grow(); if (m) takeIn(m) }
 </script></body></html>

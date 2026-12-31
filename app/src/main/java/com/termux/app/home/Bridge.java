@@ -444,6 +444,40 @@ final class Bridge {
         panel.main(() -> panel.voice.use(name, speed));
     }
 
+    /** What there is of the natural voice: {possible, ready, fetching, mb}. */
+    @JavascriptInterface
+    public String natural() {
+        return panel.voice.naturally();
+    }
+
+    @JavascriptInterface
+    public void fetchNatural() {
+        panel.main(() -> panel.voice.fetchNatural(page));
+    }
+
+    // ---- the car
+
+    /** On: the steering wheel's Next and Back come to the page as onCar("next"), onCar("back"). Off: what played goes on. */
+    @JavascriptInterface
+    public void car(boolean on) {
+        panel.main(() -> {
+            if (on) { panel.car.start(page); panel.voice.warm(); } else panel.car.stop();
+            page.working(on);
+        });
+    }
+
+    /** listen, send, ready or error */
+    @JavascriptInterface
+    public void chime(String what) {
+        panel.main(() -> panel.car.chime(what));
+    }
+
+    /** What the car's screen says. */
+    @JavascriptInterface
+    public void carSays(String what) {
+        panel.main(() -> panel.car.says(what));
+    }
+
     // ---- files
 
     @JavascriptInterface

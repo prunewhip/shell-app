@@ -73,6 +73,7 @@ import java.util.concurrent.TimeoutException;
  * Changer   "make the text bigger": Claude changes the pages
  * ChatLink  the line to Claude Code     Tools   what Claude can do in the app
  * Now       what plays, is made or works at the moment, with pause, play and stop
+ * Car       the steering wheel's buttons talk with Claude    Mouth  the natural voice
  * Voice     listening and speaking      Viewer  files of every kind     Commands  programs without a terminal
  * Parts     heavier parts, on demand    PhoneLink adb to this phone itself
  * Glyph     the signs of the native bars   FirstStart "Getting ready", the first time
@@ -98,6 +99,7 @@ public final class HomePanel {
     final WebPanel web;
     final ChatLink chat;
     final Voice voice;
+    final Car car;
     final Viewer viewer;
     final PhoneLink phone;
 
@@ -136,6 +138,7 @@ public final class HomePanel {
         parts = new Parts(this);
         web = new WebPanel(this);
         chat = new ChatLink(this);
+        car = new Car(this);
         voice = new Voice(this);
         viewer = new Viewer(this);
         phone = new PhoneLink(this);
@@ -206,6 +209,10 @@ public final class HomePanel {
 
     /** `chats link` in Termux opens the app with the code it shows, `chats move` with "move". Nothing happens before the person taps. */
     public void invited(Intent intent) {
+        if (intent != null && "claude".equals(intent.getStringExtra("page"))) { // the command `claude`; it only opens the screen
+            intent.removeExtra("page");
+            show(CLAUDE);
+        }
         String code = intent == null ? null : intent.getStringExtra("code");
         if (code == null) return;
         intent.removeExtra("code");
@@ -344,14 +351,14 @@ public final class HomePanel {
         focusTerminal(false);
         web.pause(true);
         OwnPage page = pages.get(now);
-        if (page != null) { page.call("onShell", "behind"); page.pause(); }
+        if (page != null) { page.call("onShell", "behind"); if (!car.on()) page.pause(); }
         handler.postDelayed(rest, 5 * 60_000);
         handler.postDelayed(sleep, 20 * 60_000);
     }
 
     /** Pages that are not on the screen go, or every one; they are made again when they are shown. */
     private void dropPages(boolean all) {
-        for (OwnPage p : pages.values()) if (all || !p.name.equals(now) && !(p.name.equals(CLAUDE) && chat.isBusy())) p.drop();
+        for (OwnPage p : pages.values()) if (all || !p.name.equals(now) && !(p.name.equals(CLAUDE) && (chat.isBusy() || car.on()))) p.drop();
         if (all || !web.visible()) web.drop();
     }
 

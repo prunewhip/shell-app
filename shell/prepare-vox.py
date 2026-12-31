@@ -17,7 +17,7 @@ for name in ("Termux.kt", "Desktop.kt"):
     p.write_text(s)
 
 # What goes on without a screen (podcasts made and played) has its own service, which the app gives orders.
-shutil.copy(Path(__file__).with_name("vox") / "NowService.kt", main / "kotlin/scouterkit/ssh")
+for ours in Path(__file__).with_name("vox").glob("*.kt"): shutil.copy(ours, main / "kotlin/scouterkit/ssh")
 p = main / "kotlin/scouterkit/ssh/Podcasts.kt"; s = p.read_text()
 for old, new in {
     "val stop = AtomicBoolean(false)": "val stop = AtomicBoolean(false)\n        @Volatile var paused = false",

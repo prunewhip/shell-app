@@ -35,6 +35,7 @@ import threading
 import time
 import uuid
 from collections import deque
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -170,8 +171,9 @@ class Chats:
 
     @staticmethod
     def look(path, size):
-        """First and last thing the person said, and the folder; reads the two ends only (some files are 500 MB)."""
+        """First and last thing the person said, the folder, and when the last message was; reads the two ends only (some files are 500 MB)."""
         first = last = cwd = ""
+        at = 0
         ends = [(0, min(size, 3_000_000))]
         if size > 3_000_000:
             ends.append((size - 600_000, size))
@@ -189,7 +191,16 @@ class Chats:
                 text = said(text or "")
                 if text and not text.startswith("/"):
                     first, last = first or text, text
-        return {"first": first[:300], "last": last[:300], "cwd": cwd}
+        for raw in reversed(got):  # the file's own date is no good for this: opening a chat, or tidying up, changes that too
+            if b'"timestamp"' in raw and (b'"user"' in raw[:6000] or b'"assistant"' in raw[:6000]):
+                d = parsed(raw) or {}
+                if d.get("type") in ("user", "assistant") and not d.get("isSidechain") and not d.get("isMeta"):
+                    try:
+                        at = datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00")).timestamp()
+                        break
+                    except (KeyError, ValueError, AttributeError):
+                        pass
+        return {"first": first[:300], "last": last[:300], "cwd": cwd, "at": at}
 
     @staticmethod
     def files():
@@ -211,7 +222,7 @@ class Chats:
                 except OSError:
                     continue
                 seen = self.index.get(chat)
-                if not seen or seen["size"] != s.st_size or seen["when"] != s.st_mtime:
+                if not seen or "at" not in seen or seen["size"] != s.st_size or seen["when"] != s.st_mtime:
                     seen = {"size": s.st_size, "when": s.st_mtime, **self.look(path, s.st_size)}
                     changed = True
                 keep[chat] = seen
@@ -223,7 +234,7 @@ class Chats:
                     continue
                 title = mine.get("name") or " ".join(seen["first"].split())[:80]
                 if all(w in f"{title} {seen['first']} {seen['last']} {seen['cwd']}".lower() for w in words.lower().split()):
-                    out.append({"id": chat, "title": title, "last": " ".join(seen["last"].split())[:120], "when": seen["when"],
+                    out.append({"id": chat, "title": title, "last": " ".join(seen["last"].split())[:120], "when": seen.get("at") or seen["when"],
                                 "cwd": seen["cwd"], "pinned": bool(mine.get("pinned")), "textOnly": chat not in keep})
             if changed or len(keep) != len(self.index):
                 self.index = keep
@@ -684,6 +695,7 @@ class Run:
         self.first = 0                       # number of events[0]
         self.busy, self.used, self.streamed = False, time.time(), False
         self.tasks = 0                       # what it still runs in the background
+        self.ended = False                   # by us; else it was Android, short of memory
         self.draws = False                   # it changed something of the app's screens
         self.turn = self.yous = 0            # the event the turn began with, and the messages sent in it
         self.writes, self.long, self.told = "", 0, 0  # the tool whose input is being written, and how much of it
@@ -765,6 +777,7 @@ class Run:
         self.out.put({"type": "control_request", "request_id": secrets.token_hex(8), "request": {"subtype": "interrupt"}})
 
     def end(self):
+        self.ended = True
         if self.alive():
             self.proc.terminate()
 
@@ -785,7 +798,7 @@ class Run:
         self.proc.wait()
         if self.busy:
             self.busy = False
-            self.tell(t="end", ok=False, error="".join(self.err).strip()[-800:] or "Claude Code stopped.")
+            self.tell(t="end", ok=False, died=not self.ended, error="".join(self.err).strip()[-800:] or "Claude Code stopped.")
         self.tell(t="gone")
 
     def event(self, d):
@@ -1068,6 +1081,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"ok": True})
         if self.path == "/screens" and isinstance(b.get("files"), dict):
             return self.reply(200, {"taken": SCREENS.put(b["files"], bool(b.get("fresh")))})
+        if self.path == "/restart":  # what started this starts it again (chats keep in Termux, or the app)
+            self.close_connection = True
+            self.reply(200, {"ok": True})
+            return threading.Thread(target=self.server.shutdown, daemon=True).start()
         if self.path == "/close":  # before the same chat opens in a terminal
             with RUN_LOCK:
                 r = RUNS.pop(b.get("chat"), None)

@@ -1,0 +1,8 @@
+#!/data/data/home.shell/files/usr/bin/bash
+# claude        opens Claude: here in the terminal once Ubuntu is in this app; until then the Claude screen, with the same chats
+R=/data/data/home.shell/files/usr/var/lib/proot-distro/containers/ubuntu
+for c in root/.local/bin usr/local/bin usr/bin; do
+	{ [ -e "$R/rootfs/$c/claude" ] || [ -L "$R/rootfs/$c/claude" ]; } && [ ! -e "$R/.moving" ] && exec ubuntu bash -ic 'cd ~ && claude "$@"' claude "$@"
+done
+echo "Opening the Claude screen."
+exec am start --user 0 -n home.shell/com.termux.app.TermuxActivity --es page claude >/dev/null
