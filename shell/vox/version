@@ -1,4 +1,4 @@
 # The Vox in this app: a commit of scouter_kit (branch phone-termux-screen), and the checksum of the app that Vox's own build
 # made from that commit (scouter-phone.apk in its release scouter-phone-latest). Both change together.
-COMMIT=aa5592da376d97654ac25cf21c6c55d92ec45865
-APK=bf32b054d2ae7d1f49225fd006ac67cee0fb29f57c502b59d67956d1f43015ed
+COMMIT=0108eaf6b07e8e64a6a03be2fcffdf525d65a95d
+APK=8c87eae5939d4457b501487e4c5491176c0340f23fbefe548cc70ac248c43bd6
