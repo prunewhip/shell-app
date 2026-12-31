@@ -24,6 +24,20 @@
             android:windowSoftInputMode="stateHidden|adjustNothing"
             android:exported="false">
         </activity>
+        <!-- Linux has an icon of its own beside Shell's, once Ubuntu is in the app (Parts.linuxIcon). Priority: Shell's stays the first. -->
+        <activity-alias
+            android:name=".Linux"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/lorie_ic_launcher"
+            android:roundIcon="@mipmap/lorie_ic_launcher_round"
+            android:label="@string/lorie_app_name"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter android:priority="-1">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity android:process=":x11"
             android:name=".MainActivity$MainActivityTagged"
             android:taskAffinity=""

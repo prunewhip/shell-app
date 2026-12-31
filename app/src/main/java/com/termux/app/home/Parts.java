@@ -82,6 +82,12 @@ final class Parts {
         }
     }
 
+    /** Linux gets an icon of its own on the phone when there is one in the app. */
+    void linuxIcon() {
+        if (Commands.ubuntu()) panel.a.getPackageManager().setComponentEnabledSetting(new ComponentName(panel.a, "com.termux.x11.Linux"),
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+    }
+
     // ---- icons
 
     private static boolean on(JSONObject o, String name) {

@@ -12,6 +12,7 @@ import android.view.WindowManager;
 
 import com.termux.R;
 import com.termux.app.home.FirstStart;
+import com.termux.app.home.Updates;
 import com.termux.shared.file.FileUtils;
 import com.termux.shared.termux.crash.TermuxCrashUtils;
 import com.termux.shared.termux.file.TermuxFileUtils;
@@ -108,6 +109,7 @@ final class TermuxInstaller {
             if (TermuxFileUtils.isTermuxPrefixDirectoryEmpty()) {
                 Logger.logInfo(LOG_TAG, "The termux prefix directory \"" + TERMUX_PREFIX_DIR_PATH + "\" exists but is empty or only contains specific unimportant files.");
             } else {
+                Updates.bring(activity);
                 whenDone.run();
                 return;
             }

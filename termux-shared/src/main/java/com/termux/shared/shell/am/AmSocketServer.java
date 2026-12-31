@@ -1,8 +1,10 @@
 package com.termux.shared.shell.am;
 
 import android.Manifest;
+import android.app.ActivityManager;
 import android.app.Application;
 import android.content.Context;
+import android.os.Process;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -195,6 +197,16 @@ public class AmSocketServer {
         return null;
     }
 
+    /** While one of its screens is seen, Android lets an app open others without the permission to show over other apps. */
+    private static boolean isOnScreen(@NonNull Context context) {
+        List<ActivityManager.RunningAppProcessInfo> all =
+            ((ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE)).getRunningAppProcesses(); // only its own ones
+        if (all != null)
+            for (ActivityManager.RunningAppProcessInfo p : all)
+                if (p.uid == Process.myUid() && p.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND) return true;
+        return false;
+    }
+
     /**
      * Call termux-am-library to run the am command.
      *
@@ -217,7 +229,7 @@ public class AmSocketServer {
              PrintStream stderrPrintStream = new PrintStream(stderrByteStream)) {
 
             if (checkDisplayOverAppsPermission && amCommandArray.length >= 1 &&
-                (amCommandArray[0].equals("start") || amCommandArray[0].equals("startservice")) &&
+                amCommandArray[0].equals("start") && !isOnScreen(context) &&
                 !PermissionUtils.validateDisplayOverOtherAppsPermissionForPostAndroid10(context, true)) {
                 throw new IllegalStateException(context.getString(R.string.error_display_over_other_apps_permission_not_granted,
                     PackageUtils.getAppNameForPackage(context)));
