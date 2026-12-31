@@ -68,7 +68,7 @@ def seen():
     out = []
     for n in nodes:
         l, t, r, b = map(int, re.findall(r"-?\d+", n.get("bounds")))
-        out.append(((n.get("text") or n.get("content-desc") or "").strip(), ((l + r) // 2, (t + b) // 2)))
+        out.append(((n.get("text") or n.get("content-desc") or n.get("hint") or "").strip(), ((l + r) // 2, (t + b) // 2)))
     return out
 
 
@@ -134,8 +134,9 @@ def pages():
     shot("files-further")
     if tap("Claude"):
         shot("claude-again", 2)
-    box = next(((x, y) for t, (x, y) in seen() if t.startswith("Ask Claude")), None)
-    if ok("the box to write in is there", box):
+    found = seen()
+    box = next(((x, y) for t, (x, y) in found if t.startswith("Ask Claude")), None)
+    if ok("the box to write in is there", box, found):
         sh(f"input tap {box[0]} {box[1]}")
         shot("keyboard", 3)
         sh("input keyevent BACK")
@@ -155,7 +156,7 @@ r cat ~/tour.out; r ls --color=auto $PREFIX/etc
     until(lambda: "am says" in sh(f"cat {FILES}/home/tour.out"), 90)
     said = sh(f"cat {FILES}/home/tour.out")
     ok("the terminal runs programs", f"home {FILES}/home" in said and "python 42" in said and "git version" in said and "greek αβγ" in said, said)
-    ok("am reaches the app", "am says 0" in said and "home.shell" in sh("dumpsys power | grep -i -A20 'Wake Locks'"), said)
+    ok("am reaches the app", "am says 0" in said and "service-wakelock" in sh("dumpsys power"), said)
     shot("terminal-used", 3)
     sh("input keyevent BACK")
     shot("back-to-the-page", 1)
