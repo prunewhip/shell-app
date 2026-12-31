@@ -12,5 +12,5 @@ group() { # these at the same time; what went wrong is shown
 	done
 }
 group test-key.py screens.py home.mjs files.mjs link.mjs wake.mjs test-move.py test-move-keys.py
-[ "$1" = claude ] && { group claude.mjs no-commands.py; group server.py server-bg.py server-tools.py; }
+[ "$1" = claude ] && { group claude.mjs no-commands.py; group server.py server-bg.py server-tools.py server-yolo.py; }
 exit $bad

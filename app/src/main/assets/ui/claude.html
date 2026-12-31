@@ -49,8 +49,9 @@ body{display:flex;flex-direction:column}.dock{display:none}#low{order:2}#now{ord
 <script src="shell.js"></script>
 <script>
 const chat = (m, p, b) => call('chat', m, p, b ? JSON.stringify(b) : '').then(JSON.parse)
-const set = { mode: 'default', model: '', effort: '', ...mine('claude.json', {}) }, saveSet = () => { A.write('claude.json', JSON.stringify(set)); paintMode() }
-const MODES = { default: ['Ask first', 'Claude asks before it changes or runs something'], acceptEdits: ['Edit files freely', 'It still asks before it runs commands'], auto: ['Auto', 'It decides itself what is safe, and asks for the rest'], plan: ['Plan only', 'It looks and makes a plan, and changes nothing'] }
+const was = mine('claude.json', {}); if (!was.v && was.mode == 'default') delete was.mode // from before Yolo was the usual way
+const set = { mode: 'yolo', model: '', effort: '', ...was, v: 2 }, saveSet = () => { A.write('claude.json', JSON.stringify(set)); paintMode() }
+const MODES = { yolo: ['Yolo', 'Claude does everything without asking'], default: ['Ask first', 'Claude asks before it changes or runs something'], acceptEdits: ['Edit files freely', 'It still asks before it runs commands'], auto: ['Auto', 'It decides itself what is safe, and asks for the rest'], plan: ['Plan only', 'It looks and makes a plan, and changes nothing'] }
 const MODELS = { '': ['Usual model', 'What Claude Code is set to'], opus: ['Opus', 'For the hardest work'], sonnet: ['Sonnet', 'Quick and strong'], haiku: ['Haiku', 'The fastest, and light on your limits'], fable: ['Fable', 'The largest'] }
 const EFFORT = { '': 'Usual effort', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Most' }
 const log = $('#log'), msgs = $('#msgs'), box = $('#in')
@@ -130,7 +131,7 @@ let invited = '' // the code `chats link` in Termux came with
 /** Opens Termux for a moment: Claude wakes there, or gives the code to link with, and this app comes back. */
 async function wakeThere(typed) {
   fill(mk('div', { className: 'line', textContent: 'Waking Claude in Termux…' }))
-  try { await call('wakeClaude'); if (!invited) connect() } catch (e) { trouble({ code: 0, text: typed == 'chats link' ? 'none' : 'asleep' }); note('It did not answer', e.code == 504 ? `Termux was open already, so nothing new began there. Type in it:\n\n${typed}` : e.text) }
+  try { await call('wakeClaude'); if (!invited) connect() } catch (e) { trouble({ code: 0, text: typed == 'chats link' ? 'none' : 'asleep' }); note('It did not answer', e.code == 504 ? `Swipe in from the left edge of Termux, tap New session, and type there:\n\n${typed}` : e.text) }
 }
 function trouble(e) {
   const t = e && e.code === 0 ? e.text : ''

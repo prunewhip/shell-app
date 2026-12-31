@@ -158,6 +158,10 @@ r cat ~/tour.out; r ls --color=auto $PREFIX/etc
     ok("the terminal runs programs", f"home {FILES}/home" in said and "python 42" in said and "git version" in said and "greek αβγ" in said, said)
     ok("am reaches the app", "am says 0" in said and "service-wakelock" in sh("dumpsys power"), said)
     shot("terminal-used", 3)
+    sh(f"am start -W -a android.intent.action.RUN -f 0x10008000 -n {APP}/com.termux.app.TermuxActivity")  # how Shell wakes the old Termux
+    until(lambda: any(t == "Terminal 2" for t, _ in seen()), 12)
+    ok("a new session begins in an open terminal", any(t == "Terminal 2" for t, _ in seen()) and any(t == "Terminal 1" for t, _ in seen()), seen())
+    shot("second-session", 1)
     sh("input keyevent BACK")
     shot("back-to-the-page", 1)
 

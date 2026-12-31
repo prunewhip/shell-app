@@ -359,12 +359,15 @@ final class ChatLink {
 
     /** Opens Termux, where a new session wakes the Claude there and opens this app again (chats wake in shell/old-termux). */
     void wakeThere(OwnPage page, String id) {
-        Intent termux = panel.a.getPackageManager().getLaunchIntentForPackage("com.termux");
-        if (termux == null) { page.call("reply", id, 500, "Termux is not on this phone."); return; }
+        // As its "New session" shortcut does: also a Termux that is open already begins a new session then, and what runs in it goes on.
+        Intent termux = new Intent(Intent.ACTION_RUN).setClassName("com.termux", "com.termux.app.TermuxActivity")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (termux.resolveActivityInfo(panel.a.getPackageManager(), 0) == null) { page.call("reply", id, 500, "Termux is not on this phone."); return; }
         // Open while this app waits: that is how the other side knows who opened Termux.
         try (ServerSocket asks = new ServerSocket(PORT + 2, 4, InetAddress.getByAddress(new byte[]{127, 0, 0, 1}))) {
             panel.main(() -> panel.a.startActivity(termux));
-            for (int i = 0; i < 100 && !Commands.open(PORT); i++) Thread.sleep(300);
+            boolean linked = key() != null; // if not, Termux comes back with a code, also when the Claude there is awake: that takes a moment
+            for (int i = 0; i < 100 && !(Commands.open(PORT) && (linked || i > 50)); i++) Thread.sleep(300);
         } catch (IOException e) {
             page.call("reply", id, 500, String.valueOf(e.getMessage()));
             return;

@@ -45,7 +45,7 @@ CONF = os.environ.get("SHELL_CHAT_CONF", f"{HOME}/.config/shell-chat")
 PROJECTS = os.environ.get("SHELL_CHAT_PROJECTS", f"{HOME}/.claude/projects")
 IDLE = float(os.environ.get("SHELL_CHAT_IDLE", 5 * 60))     # an unused Claude ends after this long, unless something it started still runs
 GONE = float(os.environ.get("SHELL_CHAT_GONE", 15 * 60))    # and the server after this long without a request
-MODES = {"default", "acceptEdits", "auto", "plan"}
+MODES = {"yolo", "default", "acceptEdits", "auto", "plan"}   # yolo: Claude asks as in default, and this says yes to everything
 MODELS = {"opus", "sonnet", "haiku", "fable"}
 EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -689,7 +689,7 @@ class Run:
         self.writes, self.long, self.told = "", 0, 0  # the tool whose input is being written, and how much of it
         cmd = [shutil.which("claude", path=f"{HOME}/.local/bin:/usr/local/bin:" + os.environ.get("PATH", "")) or "claude", "-p",
                "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-               "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--permission-mode", opts["mode"]]
+               "--permission-prompts", "host", "--permission-prompt-tool", "stdio", "--permission-mode", "default" if opts["mode"] == "yolo" else opts["mode"]]
         cmd += ["--model", opts["model"]] if opts["model"] else []
         cmd += ["--effort", opts["effort"]] if opts["effort"] else []
         cmd += ["--append-system-prompt", "\n\n".join(x for x, on in ((APP, not opts["design"]), (DESIGN, opts["design"]), (SPOKEN, opts["voice"])) if on)]
@@ -842,6 +842,9 @@ class Run:
             if files or self.opts["design"] and r["tool_name"] != "AskUserQuestion":
                 self.answer(d["request_id"], files, why="Only the files of the app's screens can be changed here.")
                 return
+            if self.opts["mode"] == "yolo" and r["tool_name"] != "AskUserQuestion":  # a question is still the person's
+                self.answer(d["request_id"], True)
+                return
             self.tell(t="ask", rid=d["request_id"], id=r.get("tool_use_id"), name=r["tool_name"], about=about(r["tool_name"], r.get("input")),
                       detail=detail(r["tool_name"], r.get("input")), always=bool(r.get("permission_suggestions")),
                       questions=(r.get("input") or {}).get("questions") if r["tool_name"] == "AskUserQuestion" else None)
@@ -881,6 +884,8 @@ def send(b):
         opts["mode"], b["cwd"] = "default", UI
     with RUN_LOCK:
         run = RUNS.get(chat)
+        if run and {run.opts["mode"], opts["mode"]} == {"yolo", "default"}:
+            run.opts["mode"] = opts["mode"]  # that is decided here, so it counts at once, also while Claude works
         if run and run.alive() and (run.busy or all(run.opts[k] == v for k, v in opts.items())):
             run.say(text, pictures)
             return 200, {"run": run.id, "chat": run.chat, "after": run.first + len(run.events) - 1}
